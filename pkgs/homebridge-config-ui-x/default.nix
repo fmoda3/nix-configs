@@ -13,23 +13,23 @@
 
 buildNpmPackage.override { nodejs = nodejs_24; } (finalAttrs: {
   pname = "homebridge-config-ui-x";
-  version = "5.30.1";
+  version = "5.30.2";
 
   src = fetchFromGitHub {
     owner = "homebridge";
     repo = "homebridge-config-ui-x";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-Xez6xVeC4GH5ZWwlbL1pMbRS9VKWPRyGlsIJX7+7tSM=";
+    hash = "sha256-tBTB90tbq0TiX8g/WTcd7GI8sCwt1VJZrpdTkf6uTIM=";
   };
 
   # Deps hash for the root package
-  npmDepsHash = "sha256-ie6KTkmWWy97JfUFZgN6YuT6VMaiSF8FlhjaUnxaUpM=";
+  npmDepsHash = "sha256-rFSeUY/vr187ydAkXsoKmaklcwCuAp4sN5oxsy1XueA=";
 
   # Deps src and hash for ui subdirectory
   npmDeps_ui = fetchNpmDeps {
     name = "npm-deps-ui";
     src = "${finalAttrs.src}/ui";
-    hash = "sha256-Zhely++Q3c0bjH5Jkpvhoo+B2/yQN+Taxzk7t0ev0ig=";
+    hash = "sha256-R0hF6A3WiDm8H/esYNDSMU3kmzRmpZTOTNlcSO7WSOA=";
   };
 
   # Need to also run npm ci in the ui subdirectory
