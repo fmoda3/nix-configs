@@ -3,18 +3,18 @@
 let
   src = fetchGit {
     url = "ssh://git@github.toasttab.com/toasttab/pi-toast.git";
-    rev = "929c37c5853253185860007fda891b0ba4a5f01a";
+    rev = "9ebcee7c44e7cc6c22f5fb660457ecdf5aedfe9a";
     ref = "main";
-    narHash = "sha256-4poCmFSKLEMDPYgBr1fXJfuMPT+KkuSsWnmrRQztDTc=";
+    narHash = "sha256-Oi8gGdPQwJ599ZrjMjGwlJjbGzU4fwpSE0DokP4LSvU=";
   };
 in
 buildPiExtension {
   pname = "pi-toast";
-  version = "2026-11-24";
+  version = "2026-11-25";
 
   inherit src;
 
-  npmDepsHash = "sha256-c7NnVIM/LF+27VUXZon1Y7aeCu90pxiAD6xMc7Uwvcs=";
+  npmDepsHash = "sha256-jWDI5pr32OozdNVsbxGPla2Y1hvyN8CR33eGVvGJG9w=";
 
   prunePaths = [
     ".github"
