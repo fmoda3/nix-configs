@@ -4,23 +4,23 @@
 
 let
   # Define binary information for each platform
-  version = "1.0.227";
+  version = "1.0.285";
   sources = {
     "aarch64-darwin" = {
       url = "https://artifactory.eng.toasttab.com/artifactory/go-binaries/bedrock-llm-proxy/${version}/bedrock-llm-proxy_toast-llm-utils_${version}_darwin_arm64.tar.gz";
-      sha256 = "sha256-/CovQY6FFiRZTQtfPgiF2KiorFN0gDA4Dd8z4+4mQ20=";
+      sha256 = "sha256-jvNTrbUK+dccBKJY9zGOwZCpZ/NutH0BRyzZlRhtZao=";
     };
     "x86_64-darwin" = {
       url = "https://artifactory.eng.toasttab.com/artifactory/go-binaries/bedrock-llm-proxy/${version}/bedrock-llm-proxy_toast-llm-utils_${version}_darwin_amd64.tar.gz";
-      sha256 = "sha256-rYsBodRE34aivdU/SWafAkKvP3WGM6mrd75dnAJzqA4=";
+      sha256 = "sha256-dpZFUwjES4ZNQlzlRdGQUNNoigTXQCZsAG1bBdBm83A=";
     };
     "x86_64-linux" = {
       url = "https://artifactory.eng.toasttab.com/artifactory/go-binaries/bedrock-llm-proxy/${version}/bedrock-llm-proxy_toast-llm-utils_${version}_linux_amd64.tar.gz";
-      sha256 = "sha256-VL9g22F6i3cv+n1J16CZXTKTOnKRbCvcOZG9DJ6B4kA=";
+      sha256 = "sha256-CWPH16rrIUdA0IfZeD20x2UB3UXIqikd2chTXXEAMPE=";
     };
     "aarch64-linux" = {
       url = "https://artifactory.eng.toasttab.com/artifactory/go-binaries/bedrock-llm-proxy/${version}/bedrock-llm-proxy_toast-llm-utils_${version}_linux_arm64.tar.gz";
-      sha256 = "sha256-1CEtjDNBfCeBAt8M7EZdm1yFe4FRvbXY4Dnzl2yF+p0=";
+      sha256 = "sha256-Q+C8HxzpkjrflCeBji8Nw1IhiPo/3RR6waAXHug/DkQ=";
     };
   };
 
