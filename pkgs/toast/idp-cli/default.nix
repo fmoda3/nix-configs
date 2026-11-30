@@ -49,7 +49,7 @@ let
     outputHashAlgo = "sha256";
     # Regenerate (VPN required) when upstream schemas change:
     #   nix build .#... 2>&1 | grep 'got:'
-    outputHash = "sha256-Ul3gdwl3vRcmdn+jvXw9uNQUKMnQAV2vCwHdzD+2/gw=";
+    outputHash = "sha256-u7NCHFMXRBV47g0zZD7J0IaschS0FeeqbGMSvKzg3M8=";
   };
 in
 buildNpmPackage {
