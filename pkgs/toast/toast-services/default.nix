@@ -6,13 +6,13 @@
 }:
 stdenv.mkDerivation {
   pname = "toast-services";
-  version = "2026-09-15";
+  version = "2026-11-13";
 
   src = fetchGit {
     url = "ssh://git@github.toasttab.com/toasttab/toast-services.git";
-    rev = "6bf8f1caaa097c30d4929bc77edd98f375e3d563";
+    rev = "c49863f95d85ff5f3fa9ab0b6201eb205a85b389";
     ref = "development";
-    narHash = "sha256-9WQhFjIuwVNFm0EUKx2RFNAvT9wB5xYXZJCAnLUBjOw=";
+    narHash = "sha256-V8w0+95aoZ7egtFzQZ7NjR0CWzfRRmZAiN9XMTJ3Geo=";
   };
 
   nativeBuildInputs = [
