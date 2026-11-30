@@ -1,6 +1,6 @@
 { lib
 , stdenv
-, rustPlatform
+, rustPackages_1_100
 , fetchFromGitHub
 , fetchurl
 , pkg-config
@@ -25,29 +25,33 @@ let
   #
   # Both values below are kept in sync with the package version by
   # passthru.updateScript — do not edit them by hand.
-  litellmPricingUrl = "https://raw.githubusercontent.com/BerriAI/litellm/20d53f2951c79bb9164af9032588c8b0a561727b/model_prices_and_context_window.json";
-  litellmPricingHash = "sha256-dpiVrPsVyEacsLCStpazgGIax+OX6COUjS1GmxYQ1/g=";
+  litellmPricingUrl = "https://raw.githubusercontent.com/BerriAI/litellm/6627d4f61848a467a11931acda439426273bffc4/model_prices_and_context_window.json";
+  litellmPricingHash = "sha256-nJVcU6ybLHlK/Vl7q1YK+KY6myOyEzQIPsUiAcBp9go=";
   litellmPricing = fetchurl {
     url = litellmPricingUrl;
     hash = litellmPricingHash;
   };
+
+  # Upstream pins Rust 1.100 (rust-toolchain.toml) and uses APIs newer than the
+  # default nixpkgs rustc; switch back to rustPlatform once the default catches up.
+  inherit (rustPackages_1_100) rustPlatform;
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "ccusage";
-  version = "20.0.50";
+  version = "20.1.2";
 
   src = fetchFromGitHub {
     owner = "ccusage";
     repo = "ccusage";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-iG8GD+cbW9oJ7LafE71Zl1IraV671y7urmyaE3DOKJ0=";
+    hash = "sha256-a9R/y5KhceB33hDF1AMqi99tB3jpamQ4QqmAhaqAdU0=";
   };
 
   # The Cargo workspace lives in rust/, not at the repo root.
   cargoRoot = "rust";
   buildAndTestSubdir = "rust";
 
-  cargoHash = "sha256-Up1GTEB76jb98wqbrwiQ2NJaKjGV2Smdm7QE8JTekVI=";
+  cargoHash = "sha256-y+fmOGBsWVZRG3woMY5xa9PJgTSHDGzO8nwRVHaLxWg=";
 
   __structuredAttrs = true;
 
