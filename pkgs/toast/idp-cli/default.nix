@@ -8,13 +8,13 @@
 
 let
   pname = "idp-cli";
-  version = "2026-09-18";
+  version = "2026-11-23";
 
   src = fetchGit {
     url = "ssh://git@github.toasttab.com/toasttab/idp-cli.git";
-    rev = "7749da1276e1f8d218696fea6ac167cdb4aa81a1";
+    rev = "c52b80ace1229824bdd47c02a7c43cd2565a8096";
     ref = "main";
-    narHash = "sha256-k5GFJU81CKFVkBKLEPVT4jcp2agj+gp4qCx4xXZG6jQ=";
+    narHash = "sha256-7jT2JzXsK57H//7FbWluAwmK6ByENrUKE8+/RJEV6KQ=";
   };
 
   # The OpenAPI codegen (`npm run generate`) pulls schemas from the internal
@@ -23,7 +23,7 @@ let
   # network access. This requires Toast VPN connectivity at build time and the
   # output hash will drift whenever the upstream schemas change.
   generated = stdenv.mkDerivation {
-    name = "${pname}-generated";
+    name = "${pname}-${version}-generated";
     inherit src;
 
     nativeBuildInputs = [ nodejs cacert ];
@@ -42,6 +42,7 @@ let
       cp -r src/elevations/generated $out/elevations
       cp -r src/svcmgmt/generated $out/svcmgmt
       cp -r src/tuning-advisor/generated $out/tuning-advisor
+      cp -r src/dobby/generated $out/dobby
       runHook postInstall
     '';
 
@@ -49,13 +50,13 @@ let
     outputHashAlgo = "sha256";
     # Regenerate (VPN required) when upstream schemas change:
     #   nix build .#... 2>&1 | grep 'got:'
-    outputHash = "sha256-u7NCHFMXRBV47g0zZD7J0IaschS0FeeqbGMSvKzg3M8=";
+    outputHash = "sha256-fqVPlJzss/qtW0a1rl2W1+SSr33r9Ls8vAcTGy34yPE=";
   };
 in
 buildNpmPackage {
   inherit pname version src;
 
-  npmDepsHash = "sha256-R6jQa/IEZulC7eRhCnqvtyI1E0KFcRkcBynXPY040HU=";
+  npmDepsHash = "sha256-esNAi32UkTFdI3DbWvrl08Lc6Zimymzk3QTC9VSsck4=";
 
   # The postinstall script downloads a Chromium browser, which fails in the
   # sandbox. Skip lifecycle scripts and provide the browser from nixpkgs at
@@ -70,6 +71,7 @@ buildNpmPackage {
     cp -r ${generated}/elevations src/elevations/generated
     cp -r ${generated}/svcmgmt src/svcmgmt/generated
     cp -r ${generated}/tuning-advisor src/tuning-advisor/generated
+    cp -r ${generated}/dobby src/dobby/generated
     chmod -R u+w src
   '';
 
