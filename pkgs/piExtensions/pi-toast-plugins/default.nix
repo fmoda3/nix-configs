@@ -5,13 +5,13 @@
 # so pi loads it from the repository root and the bridge finds plugins/ beside it.
 buildPiExtension {
   pname = "pi-toast-plugins";
-  version = "2026-11-24";
+  version = "2026-11-30";
 
   src = fetchGit {
     url = "ssh://git@github.toasttab.com/toasttab/claude-marketplace.git";
-    rev = "89910f9bba575debb39fc88f55db7970f35e72aa";
+    rev = "6b181a209f99221a27cfaaa40043c64700fed8b5";
     ref = "main";
-    narHash = "sha256-64I6N7lzmqM9a8/Goe2j819yDqSR1xWZkMX6NNUxAtI=";
+    narHash = "sha256-E3Xq2hnb5FlahIotyHeYaHgXBW4nglQsq0JkAnPjss0=";
   };
 
   prunePaths = [
