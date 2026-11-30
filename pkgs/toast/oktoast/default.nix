@@ -8,16 +8,16 @@
 }:
 buildGoModule {
   pname = "oktoast";
-  version = "2026-09-22";
+  version = "2026-11-19";
 
   src = fetchGit {
     url = "ssh://git@github.toasttab.com/toasttab/oktoast-setup.git";
-    rev = "ed8cb6c684a7985c7327d4503bd43786ca8ecec5";
+    rev = "45a5fe2f8db7cea350202c14a2d2ae7b425fa313";
     ref = "master";
-    narHash = "sha256-kSclUjDtPsxmt5RiCx7TgzJ7z8FKeS7oHjTcAlwB2SY=";
+    narHash = "sha256-GjRnKRM59kDH6LUOeyrBg1mIrfBZpWnOio5OPxUozQY=";
   };
 
-  vendorHash = "sha256-fIm9Qqr+BYIx7qxtDGGREHR/fVPcG2sVqPQI17EcuiA=";
+  vendorHash = "sha256-uY+inbl3rDcfr8RBfX6XyvXq3UNnRYpqFysr+JsicQY=";
 
   nativeBuildInputs = [ makeWrapper ];
 
