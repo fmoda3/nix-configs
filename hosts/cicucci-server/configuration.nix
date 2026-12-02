@@ -8,8 +8,8 @@
     enableNixOptimise = true;
     plexCert = {
       enable = true;
-      # First run against Let's Encrypt staging; flip to false once verified.
-      staging = true;
+      # Verified against Let's Encrypt staging 2026-12-02. Set true to re-test.
+      staging = false;
     };
   };
 
