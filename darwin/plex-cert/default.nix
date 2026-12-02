@@ -90,6 +90,7 @@ let
         --dns porkbun \
         --env-file "$envFile" \
         ${lib.concatMapStringsSep " " (r: "--dns.resolvers ${r}") cfg.dnsResolvers} \
+        ${lib.optionalString cfg.skipAuthoritativeCheck "--dns.propagation.disable-ans"} \
         --deploy-hook ${lib.getExe deployHook} \
         --deploy-hook-timeout 5m \
         --log.format text
@@ -114,11 +115,21 @@ in
       default = false;
       description = "Use the Let's Encrypt staging CA and write to a separate .p12.";
     };
+    skipAuthoritativeCheck = lib.mkOption {
+      type = lib.types.bool;
+      # The VPN intercepts all port-53 traffic. lego queries the authoritative
+      # (Porkbun) nameservers with RD=0, which the VPN's recursive resolver
+      # won't answer, so that check never passes. The recursive check (above
+      # resolvers) still runs, and Let's Encrypt validates independently.
+      default = true;
+      description = "Pass --dns.propagation.disable-ans to lego.";
+    };
     dnsResolvers = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      # The host is always on a VPN whose DNS may not see Porkbun's TXT records
-      # promptly; check propagation against public resolvers instead.
-      default = [ "1.1.1.1:53" "1.0.0.1:53" ];
+      # The VPN hijacks all port-53 traffic (UDP, TCP, IPv6), but not 5353.
+      # OpenDNS also listens on 5353, so this reaches a real public resolver
+      # (verified: debug.opendns.com answers with an OpenDNS server id).
+      default = [ "208.67.222.222:5353" "208.67.220.220:5353" ];
       description = "Resolvers lego uses for DNS propagation checks (empty = system).";
     };
   };
