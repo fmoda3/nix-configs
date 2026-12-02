@@ -13,14 +13,14 @@ buildPiExtension rec {
   src = fetchFromGitHub {
     owner = "aliou";
     repo = "pi-processes";
-    rev = "42180ebed42fe8beb5b3c7ebdad88bc04bb8ff48";
-    sha256 = "sha256-N42lBYw9ahZ4P0MLY6rZS2kcoo8MWKa312u242O5UPc=";
+    rev = "0bf01bf99e511c472bf029f7c90c7a18b9cf3767";
+    sha256 = "sha256-H4iuakB//ZkpMbCgr1O4TWVmN55eRXq2e15W0H3bpuM=";
   };
 
   pnpmDeps = fetchPnpmDeps {
     inherit pname version src;
     fetcherVersion = 4;
-    hash = "sha256-9zOIul2cj2BbHyQGLpQXYCEkeaO2tD9EqoumgeDSdCg=";
+    hash = "sha256-Nik6/zAyxaIcBT5PqVLmFFRuoqHEsHTzEEyI56bdv6g=";
     pnpm = pnpm_11;
   };
 
