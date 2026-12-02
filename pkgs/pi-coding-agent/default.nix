@@ -48,6 +48,15 @@ stdenv.mkDerivation (finalAttrs: {
   npmDeps = importNpmLock { npmRoot = finalAttrs.src; };
   npmRebuildFlags = [ "--ignore-scripts" ];
 
+  # We pin jiti's transpile cache to a persistent dir.
+  # The default tmpdir() that jiti uses is wiped by nix shell on each session
+  # resulting in a cold recompile each time.
+  # Upstream attempts (earendil-works/pi#7462, #9865) were auto-closed.
+  postPatch = ''
+    substituteInPlace packages/coding-agent/src/core/extensions/loader.ts \
+      --replace-fail 'moduleCache: false,' 'moduleCache: false, fsCache: process.env.JITI_FS_CACHE !== "false" && path.join(process.env.XDG_CACHE_HOME || path.join(require("node:os").homedir(), ".cache"), "pi", "jiti"),'
+  '';
+
   nativeBuildInputs = [
     bun
     nodejs_22
@@ -123,7 +132,11 @@ stdenv.mkDerivation (finalAttrs: {
     mkdir -p $out/bin/${nativePath}
     cp packages/tui/${nativePath}/*.node $out/bin/${nativePath}/
 
+    # node is only on PATH so pi can find npm for package installs; append it
+    # so shells started by the bash tool keep the user's node/npm (e.g. from
+    # mise or nvm). fd, ripgrep, and the clipboard tools take precedence.
     wrapProgram $out/bin/pi \
+      --suffix PATH : ${lib.makeBinPath [ nodejs_22 ]} \
       --prefix PATH : ${lib.makeBinPath ([ fd ripgrep ] ++ lib.optionals stdenv.hostPlatform.isLinux [ wl-clipboard xclip ])} \
       --set PI_PACKAGE_DIR $out/share/pi-coding-agent \
       --set-default PI_SKIP_VERSION_CHECK 1
