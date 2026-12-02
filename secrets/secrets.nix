@@ -30,4 +30,5 @@ in
   "hermes_env.age".publicKeys = personal;
   "searx_env.age".publicKeys = personal;
   "flaggy_token.age".publicKeys = work;
+  "plex_cert_env.age".publicKeys = [ cicucci-server-fmoda3 cicucci-laptop-fmoda3 ];
 }

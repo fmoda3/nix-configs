@@ -6,6 +6,7 @@ in
 
   imports = [
     ./homebrew
+    ./plex-cert
     ./system-defaults
     # ./system-packages
     # Uncomment to bring Yabai back
