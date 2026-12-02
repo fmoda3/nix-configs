@@ -7,6 +7,7 @@ in
   imports = [
     ./openssh
     ./tailscale
+    ./ddclient
     ./hermes
     ./homebridge
     ./home-assistant
@@ -14,6 +15,14 @@ in
 
   options.my-linux = {
     enableNixOptimise = lib.mkEnableOption "nix auto optimizations";
+
+    ddclient = lib.mkOption {
+      description = "ddclient submodule";
+      default = { };
+      type = lib.types.submodule {
+        options.enable = lib.mkEnableOption "Porkbun dynamic DNS for frank.moda";
+      };
+    };
 
     hermes = lib.mkOption {
       description = "hermes submodule";

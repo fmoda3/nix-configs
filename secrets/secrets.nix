@@ -25,6 +25,7 @@ let
 in
 {
   "homelab_tailscale_key.age".publicKeys = [ cicucci-homelab cicucci-homelab-fmoda3 ];
+  "porkbun_ddns.age".publicKeys = [ cicucci-homelab cicucci-homelab-fmoda3 ];
   "openrouter_key.age".publicKeys = personal;
   "hermes_env.age".publicKeys = personal;
   "searx_env.age".publicKeys = personal;

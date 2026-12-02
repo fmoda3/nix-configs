@@ -41,6 +41,7 @@
 
   my-linux = {
     enableNixOptimise = true;
+    ddclient.enable = true;
     hermes.enable = true;
     homebridge.enable = true;
     home-assistant.enable = true;
