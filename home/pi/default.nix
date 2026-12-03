@@ -1,6 +1,7 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.my-home;
+  rexAgents = import ../rex/agents.nix { inherit lib pkgs; };
 
   extraPackages = with pkgs; [
     mcp-nixos
@@ -15,7 +16,7 @@ let
       wrapProgram $out/bin/pi \
         --prefix PATH : ${pkgs.lib.makeBinPath extraPackages} \
         --set POWERLINE_NERD_FONTS 1 \
-        --set CLAUDE_CODE_ENTRYPOINT pi-claude-bridge
+        --set CLAUDE_CODE_ENTRYPOINT pi-claude-bridge # Claude hooks skip on this (home/claude-code)
     '';
   };
 
@@ -76,6 +77,11 @@ let
 
   personalExtensions = with pkgs.piExtensions; [
     pi-claude-bridge
+  ];
+
+  # Pi has no hook config; pi-rex injects the Rex session-start context.
+  rexExtensions = lib.optionals cfg.rex.enable [
+    (pkgs.piExtensions.pi-rex.override { inherit (cfg.rex) sessionNaming; })
   ];
 
   workExtensions = with pkgs.piExtensions; [
@@ -150,7 +156,11 @@ in
             source = extension;
           };
         })
-        (extensions ++ (if cfg.isWork then workExtensions else personalExtensions)));
+        (extensions ++ rexExtensions ++ (if cfg.isWork then workExtensions else personalExtensions)))
+      // lib.optionalAttrs cfg.rex.enable {
+        # Shared skills directory, also installed by the codex and opencode modules.
+        ".agents/skills/rex/SKILL.md".source = rexAgents.skillFile cfg.rex.sessionNaming;
+      };
     };
   };
 }

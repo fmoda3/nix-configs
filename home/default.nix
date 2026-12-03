@@ -29,6 +29,7 @@ in
     ./nvim
     ./opencode
     ./pi
+    ./rex
     ./secrets
     ./starship
     ./tmux

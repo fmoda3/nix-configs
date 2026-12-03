@@ -1,6 +1,8 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.my-home;
+  rexAgents = import ../rex/agents.nix { inherit lib pkgs; };
+  useRex = cfg.includeAI && cfg.rex.enable;
 
   extraPackages = with pkgs; [
     # Bash
@@ -56,7 +58,15 @@ let
     command = "~/.claude/statusline.sh";
   };
 
-  commonHooks = {
+  # pi's claude-bridge runs Claude Code headlessly with these user settings, and
+  # pi's wrapper (home/pi) sets CLAUDE_CODE_ENTRYPOINT=pi-claude-bridge. Skip
+  # hooks there: pi and Rex already handle sounds and Rex context.
+  unlessPiBridge = command: ''[ "$CLAUDE_CODE_ENTRYPOINT" = pi-claude-bridge ] || ${command}'';
+  guardHooks = map (entry: entry // {
+    hooks = map (hook: hook // { command = unlessPiBridge hook.command; }) entry.hooks;
+  });
+
+  commonHooks = lib.mapAttrs (_: guardHooks) {
     Stop = [
       {
         matcher = "";
@@ -223,7 +233,13 @@ in
     enable = cfg.includeAI;
     package = wrappedClaude;
     settings = {
-      hooks = commonHooks;
+      hooks = commonHooks // lib.optionalAttrs useRex {
+        # Guarded, so `rex skill status` reports this hook as "outdated".
+        SessionStart = guardHooks (rexAgents.sessionStartHooks {
+          agent = "claude";
+          inherit (cfg.rex) sessionNaming;
+        });
+      };
       statusLine = commonStatusLine;
       teammateMode = "tmux";
       theme = "custom:catppuccin-frappe";
@@ -266,6 +282,9 @@ in
         source = ./config/themes;
         recursive = true;
       };
+    } // lib.optionalAttrs useRex {
+      # programs.claude-code.skills is a directory path, so it can't merge.
+      ".claude/skills/rex/SKILL.md".source = rexAgents.skillFile cfg.rex.sessionNaming;
     };
   };
 }

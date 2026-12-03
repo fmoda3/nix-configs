@@ -26,6 +26,7 @@ final: prev:
     pi-context = prev.callPackage ./piExtensions/pi-context { };
     pi-notify = prev.callPackage ./piExtensions/pi-notify { };
     pi-processes = prev.callPackage ./piExtensions/pi-processes { };
+    pi-rex = prev.callPackage ./piExtensions/pi-rex { };
     pi-working-indicator = prev.callPackage ./piExtensions/pi-working-indicator { };
     pi-status-dashboard = prev.callPackage ./piExtensions/pi-status-dashboard { };
     pi-status-footer = prev.callPackage ./piExtensions/pi-status-footer { };
