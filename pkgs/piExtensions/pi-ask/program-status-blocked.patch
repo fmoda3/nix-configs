@@ -1,0 +1,18 @@
+--- a/src/ui/controller.ts
++++ b/src/ui/controller.ts
+@@ -127,7 +127,14 @@
+ 			cwd: ctx.cwd,
+ 			ctx,
+ 			flowOptions,
+-		})
++		}),
++		{
++			blocked: {
++				kind: "question",
++				message:
++					params.title ?? params.questions[0]?.prompt ?? "Question",
++			},
++		}
+ 	);
+ }
+ 

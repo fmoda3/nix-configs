@@ -13,5 +13,9 @@ buildPiExtension {
     sha256 = "sha256-lHAJMmtlnZyHU+QYUOyAiwnksm+DBu1FPqXhhr9qPLo=";
   };
 
+  # Report "blocked" via Program Status (OSC 7501) while a question is open,
+  # so terminals like Rex don't keep showing "working".
+  patches = [ ./program-status-blocked.patch ];
+
   prunePaths = [ ".github" ];
 }
