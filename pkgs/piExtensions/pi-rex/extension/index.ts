@@ -8,11 +8,14 @@
  *
  * It also labels Pi's own Rex pane with the Pi session name (`/name`). The
  * pane, not the Rex session, is one-to-one with a Pi: a Rex session groups
- * tabs that may each run their own Pi.
+ * tabs that may each run their own Pi. A set_session_name tool lets the model
+ * name the session after its task, so panes get labels without `/name`; it
+ * never replaces a name the user set.
  *
  * The rex CLI prints nothing outside a Rex terminal, so this is a no-op there.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
 
 // Substituted at build time (pkgs/piExtensions/pi-rex); must match the flag
 // in the rex skill stub.
@@ -43,19 +46,33 @@ export function nextPaneLabel(
   return wanted === (applied ?? "") ? undefined : wanted;
 }
 
+/**
+ * Whether the model may (re)name the session: only while it has no readable
+ * name, or still has the one the model gave it. Pure.
+ */
+export function canModelName(
+  current: string | undefined,
+  setByModel: string | undefined,
+): boolean {
+  return !readableName(current) || current === setByModel;
+}
+
 export default function rex(pi: ExtensionAPI) {
   let context: string | undefined;
   // The pane label Pi last set, so it only resets labels of its own.
   let appliedLabel: string | undefined;
+  // The session name the model last set, to tell it from the user's.
+  let modelName: string | undefined;
+
+  const block = process.env.REX_BLOCK;
+  // Only the Pi in the pane: subagent children inherit REX_BLOCK but write
+  // to logs or pipes, and name their own sessions after their task.
+  const inPane = Boolean(block) && Boolean(process.stdout.isTTY);
 
   const syncPaneLabel = async (name: string | undefined) => {
-    const block = process.env.REX_BLOCK;
-    if (!block) return;
+    if (!inPane || !block) return;
     // Rex 1.0 stopped setting REX_SESSION; a block ID selects its session.
     const session = process.env.REX_SESSION || block;
-    // Only the Pi in the pane: subagent children inherit REX_BLOCK but write
-    // to logs or pipes, and name their own sessions after their task.
-    if (!process.stdout.isTTY) return;
     const label = nextPaneLabel(name, appliedLabel);
     if (label === undefined) return;
     try {
@@ -77,6 +94,37 @@ export default function rex(pi: ExtensionAPI) {
     }
   };
 
+  if (inPane) {
+    pi.registerTool({
+      name: "set_session_name",
+      label: "Name Session",
+      description:
+        "Name this Pi session after the user's task. The name labels this Rex pane and the session in /resume. It never replaces a name the user set.",
+      promptSnippet: "Name this Pi session (and its Rex pane) after the task",
+      promptGuidelines: [
+        "Call set_session_name once the user's first request identifies the work, with a 2-6 word title of the task (e.g. 'Fix login redirect'), and again only if the task changes. Do not call set_session_name for greetings or vague requests.",
+      ],
+      parameters: Type.Object({
+        name: Type.String({ description: "Short title of the task, 2-6 words" }),
+      }),
+      async execute(_id, params) {
+        const name = readableName(params.name);
+        const current = pi.getSessionName();
+        const text = (msg: string) => ({
+          content: [{ type: "text" as const, text: msg }],
+          details: { name: current },
+        });
+        if (!name) return text("Not renamed: the name is empty or an ID.");
+        if (!canModelName(current, modelName)) {
+          return text(`Not renamed: the user named this session "${current}".`);
+        }
+        modelName = name;
+        pi.setSessionName(name);
+        return text(`Session named "${name}".`);
+      },
+    });
+  }
+
   pi.on("session_info_changed", (event) => syncPaneLabel(event.name));
 
   pi.on("session_shutdown", async (event) => {
@@ -86,6 +134,8 @@ export default function rex(pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     context = undefined;
+    // A resumed or forked session's existing name counts as the user's.
+    modelName = undefined;
     if (!process.env.REX_BLOCK) return;
 
     await syncPaneLabel(ctx.sessionManager.getSessionName());
