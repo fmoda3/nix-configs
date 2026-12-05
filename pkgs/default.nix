@@ -25,6 +25,7 @@ final: prev:
     pi-claude-bridge = prev.callPackage ./piExtensions/pi-claude-bridge { };
     pi-context = prev.callPackage ./piExtensions/pi-context { };
     pi-notify = prev.callPackage ./piExtensions/pi-notify { };
+    pi-orchestrate = prev.callPackage ./piExtensions/pi-orchestrate { };
     pi-processes = prev.callPackage ./piExtensions/pi-processes { };
     pi-rex = prev.callPackage ./piExtensions/pi-rex { };
     pi-working-indicator = prev.callPackage ./piExtensions/pi-working-indicator { };

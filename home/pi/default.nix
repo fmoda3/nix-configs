@@ -67,6 +67,7 @@ let
     pi-auto-router
     pi-context
     pi-notify
+    pi-orchestrate
     pi-status-dashboard
     pi-processes
     pi-working-indicator
