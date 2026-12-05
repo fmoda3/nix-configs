@@ -73,7 +73,6 @@ let
     pi-working-indicator
     pi-subagents
     pi-tasks
-    pi-teams
     pi-web-access
   ];
 
