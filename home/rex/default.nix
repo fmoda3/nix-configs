@@ -22,9 +22,12 @@ in
       default = pkgs.stdenv.hostPlatform.isDarwin;
     };
     sessionNaming = lib.mkOption {
+      # Off: a Rex session holds several tabs, each possibly running its own
+      # agent, so agents would fight over the one session label. pi-rex labels
+      # its own pane with the Pi session name instead.
       description = "Have agents rename the Rex session after their task.";
       type = lib.types.bool;
-      default = true;
+      default = false;
     };
   };
 
