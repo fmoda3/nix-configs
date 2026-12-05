@@ -37,19 +37,6 @@ export function readableName(name: string | undefined): string {
   return UUID.test(trimmed) ? "" : trimmed.slice(0, MAX_LABEL);
 }
 
-/** The session ID in `rex whoami --json` output for this block. Pure. */
-export function sessionFromWhoami(stdout: string, block: string): string | undefined {
-  try {
-    const parsed = JSON.parse(stdout) as { session_id?: unknown; block_id?: unknown };
-    const session = parsed.session_id;
-    return parsed.block_id === block && typeof session === "string" && session.startsWith("session:")
-      ? session
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The label to give the pane, or undefined to leave it alone. Pure. */
 export function nextPaneLabel(
   name: string | undefined,
@@ -117,8 +104,6 @@ export default function rex(pi: ExtensionAPI) {
 
   const syncPaneLabel = async (name: string | undefined) => {
     if (!inPane || !block) return;
-    // Rex 1.0 stopped setting REX_SESSION; a block ID selects its session.
-    const session = process.env.REX_SESSION || block;
     const label = nextPaneLabel(name, appliedLabel);
     if (label === undefined) return;
     try {
@@ -127,8 +112,10 @@ export default function rex(pi: ExtensionAPI) {
         [
           "api",
           "call",
+          // REX_BLOCK selects the session that holds the pane, as Rex
+          // intends since it replaced REX_SESSION.
           "-s",
-          session,
+          block,
           "session.set_block_label",
           JSON.stringify({ block_id: block, label }),
         ],
@@ -222,20 +209,6 @@ export default function rex(pi: ExtensionAPI) {
     // A resumed or forked session's existing name counts as the user's.
     modelName = undefined;
     if (!process.env.REX_BLOCK) return;
-
-    // Rex 1.0 stopped setting REX_SESSION, but extensions such as
-    // pi-subagents (machine: "local") still use it to find this Rex session.
-    // Remove once https://github.com/nicobailon/pi-subagents/issues/3404 is fixed.
-    if (!process.env.REX_SESSION) {
-      try {
-        const result = await pi.exec("rex", ["whoami", "--json"], { timeout: 5000 });
-        const session =
-          result.code === 0 ? sessionFromWhoami(result.stdout, process.env.REX_BLOCK) : undefined;
-        if (session) process.env.REX_SESSION = session;
-      } catch {
-        // rex missing or unreachable: extensions see no Rex session.
-      }
-    }
 
     await syncPaneLabel(ctx.sessionManager.getSessionName());
 
