@@ -9,7 +9,7 @@ export type Mode =
   | { readonly kind: "on"; readonly name: string; readonly path: string }
   | { readonly kind: "off" };
 
-export type RunStatus = "running" | "completed" | "failed" | "paused" | "stopped";
+export type RunStatus = "running" | "completed" | "failed" | "paused" | "stopped" | "closed";
 
 /** One worker run, tied to a tracker task. A follow-up is a new run of the same task. */
 export interface RunRecord {
@@ -22,6 +22,11 @@ export interface RunRecord {
   readonly finished?: string;
   /** The run this one continues, for follow-ups. */
   readonly continues?: string;
+  /** The task's git worktree and branch, shared by its runs. */
+  readonly worktree?: string;
+  readonly branch?: string;
+  /** The Rex tab the run opened, when it could be told apart. */
+  readonly tabId?: string;
 }
 
 export const ENTRY_TYPE = "orchestrate";
@@ -194,14 +199,12 @@ export function spawnParams(input: {
   brief: string;
   cwd: string;
   inRex: boolean;
-  worktree?: boolean;
 }): Record<string, unknown> {
   return {
     agent: input.agent,
     task: `${input.brief.trim()}${REPORT_REQUEST}`,
     cwd: input.cwd,
     async: true,
-    ...(input.worktree ? { worktree: true } : {}),
     // Flat, not under options: RPC params go to the executor as-is.
     ...(input.inRex ? { machine: "local" } : {}),
   };
@@ -231,6 +234,31 @@ export function dispatchGap(doc: string, taskId: string): string | undefined {
     return `Add ${taskId} to the tracker's Tasks section first, then dispatch it.`;
   }
   return undefined;
+}
+
+/** Where a task's worktree lives: next to the tracker, so it's git-ignored too. Pure. */
+export function worktreePath(root: string, name: string, taskId: string): string {
+  return `${root.replace(/\/+$/, "")}/${DIR}/${name}/${slugify(taskId) || "task"}`;
+}
+
+/** The task's branch: <orchestration>/<task>-<title>. Pure. */
+export function branchName(name: string, taskId: string, title: string): string {
+  const leaf = [slugify(taskId), slugify(title)].filter(Boolean).join("-").slice(0, 60).replace(/-+$/, "");
+  return `${name}/${leaf || "task"}`;
+}
+
+/** What a worker is told about where it works. Pure. */
+export function worktreeNote(worktree: string, branch: string): string {
+  return `You work in the git worktree ${worktree}, on branch ${branch}, made for this task from the main checkout's HEAD. Stay in it: other workers have their own worktrees. Commit your work on this branch; push and open a PR when the task calls for it.\n\n`;
+}
+
+/**
+ * Why a task's worktree can't be removed safely, from `git status --porcelain`,
+ * or undefined. Commits are safe: closing keeps the branch. Pure.
+ */
+export function worktreeRisk(status: string): string | undefined {
+  const dirty = status.split("\n").filter((l) => l.trim()).length;
+  return dirty ? `${dirty} uncommitted change${dirty === 1 ? "" : "s"}` : undefined;
 }
 
 const MAX_CARRIED = 20_000;
@@ -326,20 +354,22 @@ Tracker sections you keep:
 - Log: one dated line per change of plan.
 The ${RUNS_HEADING} section is kept by pi-orchestrate: which worker runs each task, and their status. Don't edit it.
 
+Working with the user:
+- This is a conversation about what's done, what's in progress, and what to start next. Start a worker only when the user has said to start that task; otherwise propose what could start and wait.
+- When the user brings new work, add it to the tracker as tasks, say which could run in parallel and which depend on others, and ask what to start.
+
 Workers:
-- Before dispatching, write the goal (if it isn't set) and the tasks to the tracker.
-- Start a worker with the \`dispatch\` tool: one task each. It runs as its own Pi ${where}. The subagent tool can't launch work in this mode; use it only for status, reply, steer and stop.
-- A worker starts with fresh context, so its brief must stand alone: the goal, the relevant files and findings, constraints, and what done means. dispatch adds the request for a final report.
-- Run tasks in parallel only when they won't edit the same files. Otherwise wait, or dispatch with \`worktree: true\`.
-- To continue a task after its worker finished, for example to address review comments on its PR, use \`follow_up\` with the task ID. It starts a new worker that gets the earlier worker's brief, report and transcript.
+- Before dispatching, write the goal (if it isn't set) and the task to the tracker.
+- Start a worker with \`dispatch\`: one task each. It runs as its own Pi ${where}, in its own git worktree and branch (\`<orchestration>/<task>-<title>\`), so parallel workers don't collide. The subagent tool can't launch work in this mode; use it only for status, reply, steer and stop.
+- A worker starts with fresh context, so its brief must stand alone: the goal, the relevant files and findings, constraints, and what done means. dispatch adds where it works and the request for a final report.
+- A finished worker's tab stays open, and the user may continue with it there directly, for example on review comments. You don't see that conversation: when the user mentions it, update the tracker from what they tell you, or check the task's branch or PR.
+- To have a fresh worker continue a task (for example on review comments), use \`follow_up\`. It works in the task's worktree and gets the earlier worker's brief, report and transcript.
+- When the user is done with a task, use \`close_worker\`: it closes the tab and removes the worktree, keeping the branch. It refuses if the worktree has uncommitted changes; tell the user what's there and close with \`force\` only if they say so.
 - Don't poll or sleep: a finished worker wakes you.
 
 When a worker finishes:
 - Read its result and update the tracker: the task's status, findings, new tasks from its suggestions (skip duplicates), and a log line if the plan changed.
-- Dispatch the tasks that are now unblocked.
-- Tell the user briefly what finished, what it found, and what is running now.
+- Tell the user briefly what finished, what it found, what is still running, and what could start next. Don't start it yourself.
 
-When a worker asks a question, answer it with \`subagent({ action: "reply" })\` if the goal and decisions in the tracker settle it. Otherwise ask the user, then record the decision.
-
-When the user asks for new work, add it to the tracker as tasks before dispatching.`;
+When a worker asks a question, answer it with \`subagent({ action: "reply" })\` if the goal and decisions in the tracker settle it. Otherwise ask the user, then record the decision.`;
 }
