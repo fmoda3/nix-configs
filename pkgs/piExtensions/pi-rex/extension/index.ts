@@ -225,6 +225,7 @@ export default function rex(pi: ExtensionAPI) {
 
     // Rex 1.0 stopped setting REX_SESSION, but extensions such as
     // pi-subagents (machine: "local") still use it to find this Rex session.
+    // Remove once https://github.com/nicobailon/pi-subagents/issues/3404 is fixed.
     if (!process.env.REX_SESSION) {
       try {
         const result = await pi.exec("rex", ["whoami", "--json"], { timeout: 5000 });
