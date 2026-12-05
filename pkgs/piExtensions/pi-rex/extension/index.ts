@@ -12,6 +12,9 @@
  * name the session after its task, so panes get labels without `/name`; it
  * never replaces a name the user set.
  *
+ * /rex-diff opens the working copy's diff in a new Rex tab, and /rex-shell
+ * opens a shell beside Pi's pane, both in the session's directory.
+ *
  * The rex CLI prints nothing outside a Rex terminal, so this is a no-op there.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -55,6 +58,36 @@ export function canModelName(
   setByModel: string | undefined,
 ): boolean {
   return !readableName(current) || current === setByModel;
+}
+
+// Picks jj or git in the pane, so Pi needn't know; extra args go to the diff.
+const DIFF_SCRIPT =
+  'if jj root >/dev/null 2>&1; then exec jj --no-pager diff "$@"; else exec git --no-pager diff "$@"; fi';
+
+const SPLITS = ["below", "right", "left", "above"] as const;
+
+/** `rex` argv for /rex-diff: a Diff tab that stays open. Pure. */
+export function diffArgv(block: string, cwd: string, args: string): string[] {
+  const extra = args.split(/\s+/).filter(Boolean);
+  return [
+    "window", "new", "-s", block, "Diff", "-c", cwd, "--keep-open", "--json",
+    "--", "sh", "-c", DIFF_SCRIPT, "sh", ...extra,
+  ];
+}
+
+/** `rex` argv for /rex-shell, or an error for an unknown direction. Pure. */
+export function shellArgv(
+  block: string,
+  cwd: string,
+  args: string,
+): { argv: string[] } | { error: string } {
+  const direction = args.trim() || "below";
+  if (!(SPLITS as readonly string[]).includes(direction)) {
+    return { error: `Unknown direction "${direction}": use ${SPLITS.join(", ")}` };
+  }
+  return {
+    argv: ["split", "-s", block, "-b", block, `--split=${direction}`, "-c", cwd, "--json"],
+  };
 }
 
 export default function rex(pi: ExtensionAPI) {
@@ -121,6 +154,45 @@ export default function rex(pi: ExtensionAPI) {
         modelName = name;
         pi.setSessionName(name);
         return text(`Session named "${name}".`);
+      },
+    });
+  }
+
+  if (block) {
+    const runRex = async (
+      argv: string[],
+      ctx: { ui: { notify(msg: string, level: "info" | "error"): void } },
+    ) => {
+      try {
+        const result = await pi.exec("rex", argv, { timeout: 10000 });
+        if (result.code !== 0) {
+          ctx.ui.notify(`rex failed: ${(result.stderr || result.stdout).trim()}`, "error");
+        }
+      } catch (error) {
+        ctx.ui.notify(`rex failed: ${String(error)}`, "error");
+      }
+    };
+
+    pi.registerCommand("rex-diff", {
+      description: "Open the working copy's diff (jj or git) in a new Rex tab; args go to the diff",
+      handler: (args, ctx) =>
+        runRex(diffArgv(block, ctx.sessionManager.getCwd(), args), ctx),
+    });
+
+    pi.registerCommand("rex-shell", {
+      description: "Open a shell beside Pi in Rex (below, right, left, or above)",
+      getArgumentCompletions: (prefix: string) => {
+        // No suggestion once complete, so one Enter runs the command.
+        const items = SPLITS.filter((s) => s.startsWith(prefix) && s !== prefix).map((s) => ({
+          value: s,
+          label: s,
+        }));
+        return items.length > 0 ? items : null;
+      },
+      handler: async (args, ctx) => {
+        const built = shellArgv(block, ctx.sessionManager.getCwd(), args);
+        if ("error" in built) return ctx.ui.notify(built.error, "error");
+        await runRex(built.argv, ctx);
       },
     });
   }
