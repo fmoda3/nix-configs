@@ -16,6 +16,7 @@ let
       wrapProgram $out/bin/pi \
         --prefix PATH : ${pkgs.lib.makeBinPath extraPackages} \
         --set POWERLINE_NERD_FONTS 1 \
+        --set PI_SUBAGENT_PI_BINARY $out/bin/pi \
         --set CLAUDE_CODE_ENTRYPOINT pi-claude-bridge # Claude hooks skip on this (home/claude-code)
     '';
   };
