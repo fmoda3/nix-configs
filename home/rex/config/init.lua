@@ -84,6 +84,12 @@ require("projects")
 require("git")
 require("pi_worker")
 
+rex.bind("ctrl+a>shift+o", "open_project")
+rex.bind("ctrl+a>b", "git_switch_branch")
+rex.bind("ctrl+a>shift+w", "pi_worker")
+rex.bind("ctrl+a>shift+b", "nh_darwin_build")
+rex.bind("ctrl+a>shift+s", "nh_darwin_switch")
+
 -- Program resume: what comes back after the Rex server restarts.
 -- Check with `rex config check`, or `rex block call -b "$REX_BLOCK"
 -- program_resume_records` in a pane.
