@@ -14,8 +14,15 @@
  *
  * Worker to coordinator: the worker's session file is the record. The
  * coordinator reads new finished turns from a cursor saved in its own
- * session, on start and every few seconds, and passes them to the model:
- * turns it prompted wake it; turns the user had in the tab arrive quietly.
+ * session and passes them to the model: turns it prompted wake it; turns the
+ * user had in the tab arrive quietly.
+ *
+ * Both directions are event-driven. The coordinator follows `rex events` for
+ * its session: a worker's Pi reporting done, idle, or error (OSC 7501) makes
+ * it read that worker's session; a worker blocked on a dialog is announced to
+ * the user (and to the model on its next turn); status changes and closed
+ * tabs refresh the Workers table. A worker watches its inbox file. Slow polls
+ * back both up, in case an event is missed.
  *
  * Instructions go in the system prompt, never in a user message, so
  * pi-auto-router still classifies the user's first prompt. Workers start on
@@ -23,10 +30,12 @@
  * routed. `/orchestrate off` ends the mode. PI_ORCHESTRATE_PI overrides the
  * command workers start with (default: pi).
  */
+import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { type FSWatcher, existsSync, realpathSync, watch } from "node:fs";
 import { appendFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { createInterface } from "node:readline";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -40,7 +49,9 @@ import {
   WORKER_ENTRY,
   WORKERS_HEADING,
   type WorkerRecord,
+  type RexEvent,
   activeBranch,
+  blockedText,
   branchName,
   briefText,
   deliveredFromEntries,
@@ -57,6 +68,7 @@ import {
   nextSeq,
   parseArgs,
   parseInbox,
+  parseRexEvent,
   parseSession,
   parseTabs,
   refusal,
@@ -78,9 +90,13 @@ const SECTION = "orchestrator";
 const STATUS = "orchestrate";
 const NEW = "New orchestration...";
 const TOOLS = ["dispatch", "message_worker", "close_worker"];
-const COORDINATOR_POLL_MS = 3000;
-const TABLE_EVERY = 5; // polls between Workers table refreshes
-const WORKER_POLL_MS = 2000;
+const COORDINATOR_POLL_MS = 3000; // without Rex events
+const COORDINATOR_FALLBACK_MS = 30000; // with them, in case one is missed
+const REX_RETRY_MS = 5000; // before restarting a `rex events` that exited
+const READ_AFTER_MS = [0, 1000, 3000]; // a turn's last lines may land after its status
+const TABLE_DEBOUNCE_MS = 1000;
+const WORKER_FALLBACK_MS = 30000;
+const WORKER_POLL_MS = 2000; // when the inbox can't be watched
 
 /** A path with symlinks resolved (macOS /tmp is /private/tmp), as far as it exists. */
 function realPath(path: string): string {
@@ -102,6 +118,31 @@ const alive = (pid: number) => {
     return false;
   }
 };
+
+/** Runs fn one call at a time; calls during a run fold into one more run. */
+function serial(fn: () => Promise<void>): () => Promise<void> {
+  let running = false;
+  let again = false;
+  const trigger = async (): Promise<void> => {
+    if (running) {
+      again = true;
+      return;
+    }
+    running = true;
+    try {
+      await fn();
+    } catch {
+      // Each caller's next trigger retries.
+    } finally {
+      running = false;
+    }
+    if (again) {
+      again = false;
+      return trigger();
+    }
+  };
+  return trigger;
+}
 
 /** Writes a file atomically, so a reader never sees half of it. */
 async function writeAtomic(path: string, text: string) {
@@ -215,26 +256,110 @@ export default function orchestrate(pi: ExtensionAPI) {
     recordWorker({ taskId: worker.taskId, cursor: turns[turns.length - 1].endId });
   };
 
-  let polls = 0;
-  let polling = false;
+  const coordinating = () => mode.kind === "on" && holdsLock;
+
+  // All reads go through one queue, so a worker's turns are never reported twice.
+  const readAll = serial(async () => {
+    if (!coordinating()) return;
+    for (const worker of workers.values()) if (!worker.closed) await readWorker(worker);
+  });
+  const refreshTableNow = serial(async () => {
+    if (coordinating()) await refreshTable();
+  });
+  let tableTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleTable = () => {
+    if (tableTimer) clearTimeout(tableTimer);
+    tableTimer = setTimeout(() => void refreshTableNow(), TABLE_DEBOUNCE_MS);
+  };
+  const readSoon = () => {
+    for (const ms of READ_AFTER_MS) setTimeout(() => void readAll(), ms);
+  };
   const pollCoordinator = async () => {
-    if (polling || mode.kind !== "on" || !holdsLock) return;
-    polling = true;
-    try {
-      for (const worker of workers.values()) if (!worker.closed) await readWorker(worker);
-      if (polls++ % TABLE_EVERY === 0) await refreshTable();
-    } finally {
-      polling = false;
+    await readAll();
+    await refreshTableNow();
+  };
+
+  // ------------------------------------------------------------ Rex events → coordinator
+
+  let events: ChildProcess | undefined;
+  let eventsRetry: ReturnType<typeof setTimeout> | undefined;
+  const lastState = new Map<string, Liveness>();
+
+  const liveWorker = (match: (w: WorkerRecord) => boolean) => [...workers.values()].find((w) => !w.closed && match(w));
+
+  const announceBlocked = (worker: WorkerRecord, msg: string | undefined) => {
+    const message = blockedText(worker.taskId, worker.title, msg);
+    ctx?.ui.notify(message, "warning");
+    pi.sendMessage({ customType: "orchestrate-blocked", content: message, display: true }, { deliverAs: "nextTurn" });
+  };
+
+  const onRexEvent = (event: RexEvent) => {
+    if (!coordinating()) return;
+    if (event.kind === "closed") {
+      const worker = liveWorker((w) => (!!event.blockId && w.blockId === event.blockId) || (!!event.windowId && w.windowId === event.windowId));
+      if (worker) {
+        lastState.delete(worker.taskId);
+        scheduleTable();
+      }
+      return;
     }
+    const worker = liveWorker((w) => w.blockId === event.blockId);
+    if (!worker) return;
+    const state: Liveness = event.kind === "status" ? event.state : "unknown";
+    if (lastState.get(worker.taskId) === state) return;
+    lastState.set(worker.taskId, state);
+    scheduleTable();
+    if (event.kind === "status" && event.state === "blocked") announceBlocked(worker, event.msg);
+    if (state === "done" || state === "idle" || state === "error" || state === "unknown") readSoon();
+  };
+
+  /** Follows `rex events` for this session; false when not in Rex. */
+  const startEvents = (): boolean => {
+    const block = rexBlock();
+    if (!block) return false;
+    const child = spawn("rex", ["events", "-s", block, "--json"], { stdio: ["ignore", "pipe", "ignore"] });
+    events = child;
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      const event = parseRexEvent(line);
+      if (event) onRexEvent(event);
+    });
+    let ended = false;
+    const onEnd = () => {
+      if (ended || events !== child) return;
+      ended = true;
+      events = undefined;
+      // Restart, then catch up on whatever happened in between.
+      eventsRetry = setTimeout(() => {
+        if (!coordinating() || events) return;
+        startEvents();
+        void pollCoordinator();
+      }, REX_RETRY_MS);
+    };
+    child.on("error", onEnd);
+    child.on("exit", onEnd);
+    return true;
+  };
+
+  const stopEvents = () => {
+    if (eventsRetry) clearTimeout(eventsRetry);
+    eventsRetry = undefined;
+    const child = events;
+    events = undefined;
+    child?.kill();
   };
 
   const stopCoordinator = () => {
     if (coordinatorTimer) clearInterval(coordinatorTimer);
     coordinatorTimer = undefined;
+    if (tableTimer) clearTimeout(tableTimer);
+    tableTimer = undefined;
+    stopEvents();
+    lastState.clear();
   };
   const startCoordinator = () => {
     stopCoordinator();
-    coordinatorTimer = setInterval(() => void pollCoordinator(), COORDINATOR_POLL_MS);
+    const live = startEvents();
+    coordinatorTimer = setInterval(() => void pollCoordinator(), live ? COORDINATOR_FALLBACK_MS : COORDINATOR_POLL_MS);
     void pollCoordinator();
   };
 
@@ -471,7 +596,7 @@ export default function orchestrate(pi: ExtensionAPI) {
       }
       recordWorker({ ...worker, sent, windowId: tab.windowId, blockId: tab.blockId });
       sessionFiles.delete(params.task_id);
-      await refreshTable();
+      await refreshTableNow();
       return text(`${params.task_id}'s worker started in a Rex tab, in ${worktree} on branch ${branch} (from ${base}). Its replies will come to you.`);
     },
   });
@@ -549,9 +674,9 @@ export default function orchestrate(pi: ExtensionAPI) {
         if (removed.code !== 0) notes.push(`worktree not removed: ${(removed.stderr || removed.stdout).trim()}`);
       }
       // Read anything it said last before it goes quiet.
-      await readWorker(worker);
+      await readAll();
       recordWorker({ taskId: worker.taskId, closed: now() });
-      await refreshTable();
+      await refreshTableNow();
       return text(`${params.task_id} closed; branch ${worker.branch} and the worker's session are kept (message_worker reopens it).${notes.length ? ` Notes: ${notes.join("; ")}.` : ""}`);
     },
   });
@@ -559,26 +684,45 @@ export default function orchestrate(pi: ExtensionAPI) {
   // ------------------------------------------------------------ worker side: inbox → this Pi
 
   let delivered = new Set<number>();
-  let delivering = false;
+  let inboxWatcher: FSWatcher | undefined;
   const deliverInbox = async (worktree: string) => {
-    if (delivering || !ctx) return;
-    delivering = true;
-    try {
-      const pending = undelivered(parseInbox(await readFile(inboxPath(worktree), "utf8").catch(() => "")), delivered);
-      for (const message of pending) {
-        delivered.add(message.seq);
-        pi.appendEntry(DELIVERED_ENTRY, { seq: message.seq });
-        if (ctx.isIdle()) pi.sendUserMessage(inboundText(message));
-        else pi.sendUserMessage(inboundText(message), { deliverAs: message.kind === "brief" ? "followUp" : "steer" });
-      }
-    } finally {
-      delivering = false;
+    if (!ctx) return;
+    const pending = undelivered(parseInbox(await readFile(inboxPath(worktree), "utf8").catch(() => "")), delivered);
+    for (const message of pending) {
+      delivered.add(message.seq);
+      pi.appendEntry(DELIVERED_ENTRY, { seq: message.seq });
+      if (ctx.isIdle()) pi.sendUserMessage(inboundText(message));
+      else pi.sendUserMessage(inboundText(message), { deliverAs: message.kind === "brief" ? "followUp" : "steer" });
     }
+  };
+
+  /**
+   * Delivers the inbox whenever the coordinator writes it. The inbox may not
+   * exist yet, so this watches its folder. Falls back to polling.
+   */
+  const startWorker = (worktree: string) => {
+    const deliver = serial(() => deliverInbox(worktree));
+    const inbox = inboxPath(worktree);
+    try {
+      inboxWatcher = watch(dirname(inbox), (_type, file) => {
+        if (file === null || file === basename(inbox)) void deliver();
+      });
+      inboxWatcher.on("error", () => {
+        stopWorker();
+        workerTimer = setInterval(() => void deliver(), WORKER_POLL_MS);
+      });
+      workerTimer = setInterval(() => void deliver(), WORKER_FALLBACK_MS);
+    } catch {
+      workerTimer = setInterval(() => void deliver(), WORKER_POLL_MS);
+    }
+    setTimeout(() => void deliver(), 500);
   };
 
   const stopWorker = () => {
     if (workerTimer) clearInterval(workerTimer);
     workerTimer = undefined;
+    inboxWatcher?.close();
+    inboxWatcher = undefined;
   };
 
   // ------------------------------------------------------------ lifecycle
@@ -593,8 +737,7 @@ export default function orchestrate(pi: ExtensionAPI) {
     const identity = workerIdentity(startCtx.sessionManager.getCwd(), startCtx.sessionManager.getSessionId());
     if (identity) {
       delivered = deliveredFromEntries(branch);
-      workerTimer = setInterval(() => void deliverInbox(identity.worktree), WORKER_POLL_MS);
-      setTimeout(() => void deliverInbox(identity.worktree), 500);
+      startWorker(identity.worktree);
     }
 
     mode = modeFromEntries(branch);

@@ -438,6 +438,60 @@ export function livenessFromStatus(stdout: string): Liveness {
   }
 }
 
+/** What the coordinator acts on from `rex events --json`. */
+export type RexEvent =
+  | { readonly kind: "status"; readonly blockId: string; readonly state: Liveness; readonly msg?: string }
+  | { readonly kind: "status_removed"; readonly blockId: string }
+  | { readonly kind: "closed"; readonly blockId?: string; readonly windowId?: string };
+
+const STATES: ReadonlySet<string> = new Set(["working", "blocked", "idle", "done", "error"]);
+
+/**
+ * One line of `rex events -s <session> --json`, or undefined for events the
+ * coordinator ignores. Only a terminal's root status record counts: that's
+ * the one Pi reports.
+ */
+export function parseRexEvent(line: string): RexEvent | undefined {
+  type Inner = { type?: string; payload?: Record<string, unknown> };
+  let event: Inner | undefined;
+  try {
+    const outer = JSON.parse(line) as { type?: string; payload?: { event?: Inner } };
+    event = outer.type === "session_event" ? outer.payload?.event : undefined;
+  } catch {
+    return undefined;
+  }
+  const p = event?.payload ?? {};
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  switch (event?.type) {
+    case "window_closed":
+      return str(p.window_id) ? { kind: "closed", windowId: str(p.window_id) } : undefined;
+    case "block_closed":
+      return str(p.block_id) ? { kind: "closed", blockId: str(p.block_id) } : undefined;
+    case "block_event": {
+      const blockId = str(p.block_id);
+      const inner = (p.payload ?? {}) as { id?: unknown; ids?: unknown; record?: { state?: unknown; msg?: unknown } };
+      if (!blockId) return undefined;
+      if (p.name === "program_status_changed" && (inner.id ?? "") === "") {
+        const state = str(inner.record?.state);
+        if (!state || !STATES.has(state)) return undefined;
+        const msg = str(inner.record?.msg);
+        return { kind: "status", blockId, state: state as Liveness, ...(msg ? { msg } : {}) };
+      }
+      if (p.name === "program_status_removed" && Array.isArray(inner.ids) && inner.ids.includes("")) {
+        return { kind: "status_removed", blockId };
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** The coordinator's notice that a worker waits for the user in its tab. */
+export function blockedText(taskId: string, title: string, msg: string | undefined): string {
+  return `${taskId} (${title}) is waiting for the user in its tab${msg ? `: ${msg}` : "."}`;
+}
+
 // ---------------------------------------------------------------- refusals
 
 /** subagent tool actions allowed in orchestrator mode (it may still use subagents for quick help). */
