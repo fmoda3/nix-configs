@@ -34,8 +34,10 @@ in
   config = lib.mkIf cfg.enable {
     home.packages = [ rexWrapper ];
 
-    xdg.configFile."rex/init.lua" = {
-      source = ./init.lua;
+    # init.lua and the files it requires.
+    xdg.configFile."rex" = {
+      source = ./config;
+      recursive = true;
       # Reload a running Rex after switch; harmless if Rex isn't running.
       onChange = ''
         if [ -x "${rexCli}" ]; then

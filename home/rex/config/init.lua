@@ -78,6 +78,12 @@ rex.bind("repeat/shift+l", "pane.resize", { amount = 5, direction = "right" })
 rex.bind("repeat/ctrl+h", "client.tab.previous")
 rex.bind("repeat/ctrl+l", "client.tab.next")
 
+-- Palette actions
+require("nh")
+require("projects")
+require("git")
+require("pi_worker")
+
 -- Program resume: what comes back after the Rex server restarts.
 -- Check with `rex config check`, or `rex block call -b "$REX_BLOCK"
 -- program_resume_records` in a pane.

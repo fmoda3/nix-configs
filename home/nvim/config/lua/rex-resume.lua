@@ -2,7 +2,7 @@
 -- the terminal to bring it back with `nvim -S <file>` after a restart.
 -- https://www.superlogical.com/rex/docs/build/program-resume
 --
--- Rex only resumes what its rules trust; home/rex/init.lua trusts `nvim -S`
+-- Rex only resumes what its rules trust; home/rex/config/init.lua trusts `nvim -S`
 -- for files under the sessions directory below. A no-op in terminals that
 -- don't set OSC7577_TOKEN.
 do
