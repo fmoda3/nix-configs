@@ -77,3 +77,20 @@ rex.bind("repeat/shift+k", "pane.resize", { amount = 5, direction = "up" })
 rex.bind("repeat/shift+l", "pane.resize", { amount = 5, direction = "right" })
 rex.bind("repeat/ctrl+h", "client.tab.previous")
 rex.bind("repeat/ctrl+l", "client.tab.next")
+
+-- Program resume: what comes back after the Rex server restarts.
+-- Check with `rex config check`, or `rex block call -b "$REX_BLOCK"
+-- program_resume_records` in a pane.
+
+-- Neovim reports `nvim -S <session>` itself (home/nvim/config/lua/rex-resume.lua).
+-- -S runs the file as a script, so trust only its own sessions directory.
+rex.set("resume.trust.nvim", {
+	command = { "nvim", "-S", rex.match.under("~/.local/state/nvim/sessions") },
+})
+
+-- ssh to a host, without a remote command, comes back connected.
+rex.set("resume.trust.ssh", {
+	command = { "ssh", rex.match.any },
+	flags = { ["-A"] = "keep", ["-p"] = { "keep", values = 1 } },
+	detect = true,
+})

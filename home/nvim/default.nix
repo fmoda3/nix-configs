@@ -18,6 +18,7 @@ in
       initLua = ''
         ${builtins.readFile ./config/lua/settings.lua}
         ${builtins.readFile ./config/lua/util.lua}
+        ${builtins.readFile ./config/lua/rex-resume.lua}
       '';
 
       plugins = with pkgs.vimPlugins; [
