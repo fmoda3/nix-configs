@@ -15,10 +15,14 @@
  * /rex-diff opens the working copy's diff in a new Rex tab, and /rex-shell
  * opens a shell beside Pi's pane, both in the session's directory.
  *
+ * run_in_pane and check_pane (./run.ts) run commands in a pane beside Pi's,
+ * where the user can watch and interrupt them.
+ *
  * The rex CLI prints nothing outside a Rex terminal, so this is a no-op there.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { registerRunTools } from "./run.ts";
 
 // Substituted at build time (pkgs/piExtensions/pi-rex); must match the flag
 // in the rex skill stub.
@@ -126,6 +130,8 @@ export default function rex(pi: ExtensionAPI) {
       // rex missing or unreachable: leave the label alone.
     }
   };
+
+  if (inPane && block) registerRunTools(pi, block);
 
   if (inPane) {
     pi.registerTool({
