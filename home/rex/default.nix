@@ -44,6 +44,9 @@ in
       '';
     };
 
+    # Working/done/error status for commands run at the fish prompt.
+    xdg.configFile."fish/conf.d/rex-status.fish".source = ./status.fish;
+
     # Rex app settings (Settings window), stored in macOS defaults. These keys
     # are undocumented; move them to rex.set in init.lua once Rex supports it.
     # The theme is not managed here: import
