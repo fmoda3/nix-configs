@@ -9,16 +9,24 @@
  *
  * The pane reports working, done, or error (OSC 7501) and stays open after
  * the command exits, so the user can scroll back through it.
+ *
+ * A run started without waiting is watched until it exits. A crash (any
+ * status but 0 or 130) is put before Pi's next step when Pi is busy, and
+ * shown as a notice when it's idle; a clean exit is passed along quietly.
+ * Either way the model sees it by its next turn. A run stopped with ctrl+c
+ * or check_pane, or whose pane was closed, is not reported.
  */
+import { type ChildProcess, spawn } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type ExtensionAPI, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateTail } from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionContext, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, truncateTail } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 const DEFAULT_TIMEOUT_S = 600;
 const OUTPUT_LINES = Math.min(DEFAULT_MAX_LINES, 400);
 const OUTPUT_BYTES = Math.min(DEFAULT_MAX_BYTES, 30 * 1024);
+const EXIT_NOTE_LINES = 30; // output lines in an exit report
 
 /** A command started in a pane, by its run ID (run-1, run-2, ...). */
 interface Run {
@@ -85,6 +93,18 @@ export function runState(statusJson: string | undefined, processJson: string | u
   }
 }
 
+/** How to pass on a background run's exit. */
+export type ExitReport = "silent" | "crash" | "clean";
+
+/**
+ * Pure: exits on purpose (ctrl+c, check_pane stop, closed pane) and exits
+ * Pi already heard about (check_pane wait) aren't news.
+ */
+export function exitReport(code: number | undefined, known: boolean): ExitReport {
+  if (code === undefined || known || code === 130) return "silent";
+  return code === 0 ? "clean" : "crash";
+}
+
 /** The exit status `rex wait --json` printed, if the command exited. */
 export function exitCode(waitJson: string): number | undefined {
   try {
@@ -101,6 +121,9 @@ export function exitCode(waitJson: string): number | undefined {
 export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
   const runs = new Map<string, Run>();
   let next = 1;
+  let ctx: ExtensionContext | undefined;
+  const watchers = new Map<string, ChildProcess>();
+  const silenced = new Set<string>();
 
   const rex = (args: string[], options: { timeout?: number; signal?: AbortSignal } = {}) =>
     pi.exec("rex", args, { timeout: options.timeout ?? 10000, ...(options.signal ? { signal: options.signal } : {}) });
@@ -151,8 +174,46 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
   };
 
   const stop = async (run: Run) => {
+    silenced.add(run.id);
     await rex(["send-key", "-s", piBlock, "-b", run.blockId, "ctrl+c"]);
   };
+
+  /** Passes on how a background run ended, per exitReport. */
+  const onBackgroundExit = async (run: Run, code: number | undefined) => {
+    const kind = exitReport(code, silenced.has(run.id) || (await stateOf(run)) === "gone");
+    if (kind === "silent" || !ctx) return;
+    const tail = truncateTail(await output(run), { maxLines: EXIT_NOTE_LINES, maxBytes: OUTPUT_BYTES }).content;
+    const head = kind === "crash"
+      ? `${run.id} (\`${run.command}\`), started without waiting, exited with status ${code}.`
+      : `${run.id} (\`${run.command}\`) finished with status 0.`;
+    const message = { customType: "pi-rex-run", content: `${head}\n\n${tail}`, display: true };
+    const busy = !ctx.isIdle();
+    if (kind === "crash" && !busy) ctx.ui.notify(head, "warning");
+    pi.sendMessage(message, { deliverAs: busy ? "steer" : "nextTurn" });
+  };
+
+  /** Watches a background run until it exits. */
+  const watch = (run: Run) => {
+    const child = spawn("rex", ["wait", "-s", piBlock, run.blockId, "--json"], { stdio: ["ignore", "pipe", "ignore"] });
+    watchers.set(run.id, child);
+    let out = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.on("error", () => watchers.delete(run.id));
+    child.on("exit", (status) => {
+      if (watchers.get(run.id) !== child) return; // stopped with the session
+      watchers.delete(run.id);
+      void onBackgroundExit(run, exitCode(out) ?? (status ?? undefined)).catch(() => undefined);
+    });
+  };
+
+  pi.on("session_start", (_event, startCtx) => {
+    ctx = startCtx;
+  });
+  pi.on("session_shutdown", () => {
+    const children = [...watchers.values()];
+    watchers.clear();
+    for (const child of children) child.kill();
+  });
 
   const text = (message: string, details: Record<string, unknown> = {}) => ({
     content: [{ type: "text" as const, text: message }],
@@ -161,6 +222,8 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
 
   /** The tool result for a run that exited, or is still going. */
   const report = async (run: Run, code: number | undefined, note = "") => {
+    // Pi has the exit status now; its watcher needn't report it again.
+    if (code !== undefined) silenced.add(run.id);
     const out = await output(run);
     const head = code === undefined
       ? `${run.id} is still running in its pane${note}. Use check_pane to read it again, wait for it, or stop it.`
@@ -184,12 +247,13 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
       wait: Type.Optional(Type.Boolean({ description: "Wait for it to exit (default true); false returns at once" })),
       timeout_seconds: Type.Optional(Type.Number({ description: `How long to wait (default ${DEFAULT_TIMEOUT_S}); it keeps running after` })),
     }),
-    async execute(_id, params, signal, _onUpdate, ctx) {
+    async execute(_id, params, signal, _onUpdate, toolCtx) {
+      ctx = toolCtx;
       await sweep();
       const id = `run-${next++}`;
       const size = await blockMethod(piBlock, "size");
       const columns = size ? (JSON.parse(size) as { columns?: number }).columns : undefined;
-      const cwd = params.cwd ?? ctx.sessionManager.getCwd();
+      const cwd = params.cwd ?? toolCtx.sessionManager.getCwd();
       const split = await rex(splitArgv(piBlock, splitDirection(columns), cwd, `pi ${id}`, params.command));
       if (split.code !== 0) return text(`Couldn't open a pane: ${(split.stderr || split.stdout).trim()}`);
       const blockId = (JSON.parse(split.stdout) as { block_ids?: string[] }).block_ids?.[0];
@@ -201,7 +265,8 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
         // Give it a moment, so the first lines (or an early failure) come back.
         await new Promise((r) => setTimeout(r, 2000));
         const code = (await stateOf(run)) === "running" ? undefined : await waitFor(run, 1, signal);
-        return report(run, code, " (started without waiting)");
+        if (code === undefined) watch(run);
+        return report(run, code, code === undefined ? " (started without waiting; you'll hear if it exits)" : " (started without waiting)");
       }
 
       const code = await waitFor(run, params.timeout_seconds ?? DEFAULT_TIMEOUT_S, signal);
@@ -210,6 +275,7 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
         const stopped = await waitFor(run, 5, undefined);
         return report(run, stopped, stopped === undefined ? " (interrupted: sent ctrl+c, but it hasn't exited)" : " (interrupted with ctrl+c)");
       }
+      if (code === undefined) watch(run);
       return report(run, code, code === undefined ? ` after ${params.timeout_seconds ?? DEFAULT_TIMEOUT_S}s` : "");
     },
   });
