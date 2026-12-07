@@ -26,6 +26,8 @@
       url_color = "#f2d5cf";
       cursor = "#f2d5cf";
       cursor_text_color = "#303446";
+      scrollbar_handle_color = "#949cbb";
+      scrollbar_track_color = "#51576d";
 
       active_border_color = "#babbf1";
       inactive_border_color = "#737994";
@@ -53,31 +55,31 @@
 
       # red
       color1 = "#e78284";
-      color9 = "#e78284";
+      color9 = "#e67172";
 
       # green
       color2 = "#a6d189";
-      color10 = "#a6d189";
+      color10 = "#8ec772";
 
       # yellow
       color3 = "#e5c890";
-      color11 = "#e5c890";
+      color11 = "#d9ba73";
 
       # blue
       color4 = "#8caaee";
-      color12 = "#8caaee";
+      color12 = "#7b9ef0";
 
       # magenta
       color5 = "#f4b8e4";
-      color13 = "#f4b8e4";
+      color13 = "#f2a4db";
 
       # cyan
       color6 = "#81c8be";
-      color14 = "#81c8be";
+      color14 = "#5abfb5";
 
       # white
-      color7 = "#b5bfe2";
-      color15 = "#a5adce";
+      color7 = "#a5adce";
+      color15 = "#b5bfe2";
     };
   };
 }
