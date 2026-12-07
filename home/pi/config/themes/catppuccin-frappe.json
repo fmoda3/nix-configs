@@ -1,6 +1,7 @@
 {
-  "$schema": "https://raw.githubusercontent.com/badlogic/pi-mono/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json",
+  "$schema": "https://pi.dev/schemas/theme.schema.json",
   "name": "catppuccin-frappe",
+  "appearance": "dark",
   "vars": {
     "rosewater": "#f2d5cf",
     "flamingo": "#eebebe",
@@ -48,7 +49,7 @@
     "searchMatchText": "base",
     "selectedBg": "surface0",
     "userMessageBg": "surface0",
-    "userMessageText": "",
+    "userMessageText": "text",
     "customMessageBg": "surface1",
     "customMessageText": "text",
     "customMessageLabel": "mauve",

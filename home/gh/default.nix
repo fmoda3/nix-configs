@@ -1,4 +1,8 @@
 { pkgs, ... }:
+let
+  # Catppuccin Frappe, from the official palette
+  c = pkgs.catppuccin.palette.colors.frappe;
+in
 {
   programs.gh = {
     enable = true;
@@ -123,21 +127,21 @@
       theme = {
         colors = {
           text = {
-            primary = "#c6d0f5";
-            secondary = "#8caaee";
-            inverted = "#232634";
-            faint = "#b5bfe2";
-            warning = "#e5c890";
-            success = "#a6d189";
-            error = "#e78284";
+            primary = c.text;
+            secondary = c.blue;
+            inverted = c.crust;
+            faint = c.subtext1;
+            warning = c.yellow;
+            success = c.green;
+            error = c.red;
           };
           background = {
-            selected = "#414559";
+            selected = c.surface0;
           };
           border = {
-            primary = "#8caaee";
-            secondary = "#51576d";
-            faint = "#414559";
+            primary = c.blue;
+            secondary = c.surface1;
+            faint = c.surface0;
           };
         };
       };

@@ -5,9 +5,17 @@ final: prev:
     atuin = prev.callPackage ./catppuccin/atuin { };
     bat = prev.callPackage ./catppuccin/bat { };
     btop = prev.callPackage ./catppuccin/btop { };
-    yazi = prev.callPackage ./catppuccin/yazi { };
+    delta = prev.callPackage ./catppuccin/delta { };
+    eza = prev.callPackage ./catppuccin/eza { };
     fish = prev.callPackage ./catppuccin/fish { };
+    ghostty = prev.callPackage ./catppuccin/ghostty { };
+    kitty = prev.callPackage ./catppuccin/kitty { };
+    yazi = prev.callPackage ./catppuccin/yazi { };
     zsh-syntax-highlighting = prev.callPackage ./catppuccin/zsh-syntax-highlighting { };
+    # Plain data, not derivations: fetched at eval time so Nix can read colors.
+    fzf = import ./catppuccin/fzf { inherit (prev) lib; };
+    palette = import ./catppuccin/palette { inherit (prev) lib; };
+    starship = import ./catppuccin/starship { inherit (prev) lib; };
   };
   ccusage = prev.callPackage ./ccusage { };
   claude-code = prev.callPackage ./claude-code { };

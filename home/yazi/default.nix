@@ -9,9 +9,9 @@
 
   xdg.configFile = {
     "yazi/theme.toml".source =
-      "${pkgs.catppuccin.yazi}/frappe/catppuccin-frappe-blue.toml";
+      "${pkgs.catppuccin.yazi}/themes/frappe/catppuccin-frappe-blue.toml";
 
     "yazi/Catppuccin-frappe.tmTheme".source =
-      "${pkgs.catppuccin.bat}/Catppuccin Frappe.tmTheme";
+      "${pkgs.catppuccin.bat}/themes/Catppuccin Frappe.tmTheme";
   };
 }

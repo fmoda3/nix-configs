@@ -247,6 +247,12 @@ in
       skipDangerousModePermissionPrompt = true;
       lspRecommendationDisabled = true;
       showThinkingSummaries = true;
+      # Keep autocompact near 1M instead of the newer ~400k "auto" default. This is
+      # what /autocompact (or its "Keep 1M" notice) would save, but settings.json
+      # is read-only here, so the choice must live in Nix or the notice repeats.
+      modelSettings = lib.genAttrs
+        [ "claude-fable-5-2" "claude-opus-5-5" "claude-sonnet-5-5" ]
+        (_: { autoCompactWindow = 1000000; });
     } // lib.optionalAttrs (!cfg.isWork) {
       env = commonEnv;
     } // lib.optionalAttrs cfg.isWork {

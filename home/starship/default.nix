@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, pkgs, ... }:
 {
   programs.starship = {
     enable = true;
@@ -7,31 +7,36 @@
     enableTransience = true;
     settings = {
       palette = "catppuccin_frappe";
-      palettes = {
-        catppuccin_frappe = {
-          background = "#303446";
-          foreground = "#c6d0f5";
-          black = "#51576d";
-          red = "#e78284";
-          green = "#a6d189";
-          yellow = "#e5c890";
-          blue = "#8caaee";
-          purple = "#ca9ee6";
-          cyan = "#81c8be";
-          white = "#c6d0f5";
-          bright-black = "#626880";
-          bright-red = "#e78284";
-          bright-green = "#a6d189";
-          bright-yellow = "#e5c890";
-          bright-blue = "#8caaee";
-          bright-purple = "#ca9ee6";
-          bright-cyan = "#99d1db";
-          bright-white = "#f2d5cf";
-          dark_gray = "#737994";
-          light_gray = "#949cbb";
-          orange = "#ef9f76";
+      palettes.catppuccin_frappe =
+        let
+          p = pkgs.catppuccin.starship.palette "frappe";
+        in
+        # Upstream names (mauve, teal, ...) plus ANSI-style aliases. The aliases
+          # shadow starship's built-in color names, so module default styles like
+          # "bold purple" render in Catppuccin without per-module styling.
+        p // {
+          background = p.base;
+          foreground = p.text;
+          black = p.surface1;
+          inherit (p) red;
+          inherit (p) green;
+          inherit (p) yellow;
+          inherit (p) blue;
+          purple = p.mauve;
+          cyan = p.teal;
+          white = p.text;
+          bright-black = p.surface2;
+          bright-red = p.red;
+          bright-green = p.green;
+          bright-yellow = p.yellow;
+          bright-blue = p.blue;
+          bright-purple = p.mauve;
+          bright-cyan = p.sky;
+          bright-white = p.rosewater;
+          dark_gray = p.overlay0;
+          light_gray = p.overlay2;
+          orange = p.peach;
         };
-      };
       format = lib.concatStrings [
         "$username"
         "$hostname"
