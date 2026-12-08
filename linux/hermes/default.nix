@@ -51,13 +51,13 @@
     };
 
     # System services do not inherit login-shell session variables.
-    systemd.services = lib.genAttrs [ "hermes-agent" "hermes-backend" ] (_: {
+    systemd.services.hermes-agent = {
       wants = [ "searx.service" ];
       after = [ "searx.service" ];
       environment = {
         inherit (config.environment.sessionVariables) NIX_LD NIX_LD_LIBRARY_PATH;
       };
-    });
+    };
 
     # Rely on the USG and tailnet policy for network-level access restrictions.
     networking.firewall.allowedTCPPorts = [ 9119 ];
@@ -110,15 +110,17 @@
         fallback_providers = [ ];
         fallback_model = [ ];
         terminal.backend = "local";
+        # The gateway serves the Webapp, so chats run in one process.
+        # Non-loopback binding requires dashboard login credentials in hermes_env.
+        # IPv4 only; port 9119 is allowed on all host interfaces.
+        webapp = {
+          enabled = true;
+          host = "0.0.0.0";
+          port = 9119;
+        };
       };
 
-      # Non-loopback binding requires dashboard login credentials in hermes_env.
-      # IPv4 only; port 9119 is allowed on all host interfaces.
-      backend = {
-        mode = "dashboard";
-        host = "0.0.0.0";
-        port = 9119;
-      };
+      backend.mode = "none";
     };
   };
 }
