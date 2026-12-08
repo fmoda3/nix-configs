@@ -2,7 +2,12 @@
  * Commands the user can watch: run_in_pane runs a command in a Rex pane beside
  * Pi's, without taking focus, and returns its exit status and output.
  * check_pane reads, waits on, or stops one that is still going (a dev server,
- * a watcher, or a run that outlived its timeout).
+ * a watcher, or a run that outlived its timeout). Stopping a run closes its
+ * pane once it exits.
+ *
+ * It's meant for long-lived things the user wants beside them (dev servers,
+ * watchers) or commands they ask to watch; builds and tests stay with bash or
+ * pi-processes, so the user isn't left closing panes they never needed.
  *
  * There is at most one finished runner pane: a new run closes finished ones
  * and takes their place. A run still going keeps its pane.
@@ -137,13 +142,14 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
     runState(await blockMethod(run.blockId, "program_status"), await blockMethod(run.blockId, "process"));
 
   /** Closes the panes of finished runs, and forgets runs whose pane is gone. */
+  const close = (run: Run) =>
+    rex(["api", "call", "-s", piBlock, "block.close", JSON.stringify({ block_id: run.blockId })]);
+
   const sweep = async () => {
     for (const run of [...runs.values()]) {
       const state = await stateOf(run);
       if (state === "running") continue;
-      if (state === "finished") {
-        await rex(["api", "call", "-s", piBlock, "block.close", JSON.stringify({ block_id: run.blockId })]);
-      }
+      if (state === "finished") await close(run);
       runs.delete(run.id);
     }
   };
@@ -235,11 +241,12 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
     name: "run_in_pane",
     label: "Run in Pane",
     description:
-      "Run a shell command (bash) in a Rex pane beside this Pi, where the user can watch it, and return its exit status and output. The pane stays open after the command exits. With wait false it returns at once, for servers and watchers; read, wait on, or stop it with check_pane.",
-    promptSnippet: "Run a command in a pane the user can watch (tests, builds, servers)",
+      "Run a shell command (bash) in a visible Rex pane beside this Pi, for long-lived dev servers and watchers the user wants to see, or a command the user asked to watch. Returns its exit status and output. With wait false it returns at once; read, wait on, or stop it with check_pane (stopping closes the pane).",
+    promptSnippet: "Run a dev server or watcher in a pane beside Pi the user can see",
     promptGuidelines: [
-      "Use run_in_pane instead of bash for commands the user would want to watch or might want to interrupt: test suites, builds, installs, migrations, and anything taking more than a few seconds. Keep using bash for quick reads and searches.",
-      "Use run_in_pane with wait false for dev servers and watchers, then check_pane to read their output; stop them with check_pane when done.",
+      "Use run_in_pane only for long-lived dev servers and watchers the user would want beside them, or when the user explicitly asks to watch a command. Start these with wait false.",
+      "Don't use run_in_pane for builds, test runs, nix builds, installs, or other commands that finish on their own: use bash for short ones and the process tool for long or background ones, so the user isn't left closing panes.",
+      "When you're done with a run_in_pane server or watcher, stop it with check_pane stop, which also closes its pane.",
     ],
     parameters: Type.Object({
       command: Type.String({ description: "Command to run with bash" }),
@@ -284,7 +291,7 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
     name: "check_pane",
     label: "Check Pane",
     description:
-      "Read the output of a run_in_pane run, wait for it to exit, or stop it (ctrl+c). Use for servers, watchers, and runs still going after their timeout.",
+      "Read the output of a run_in_pane run, wait for it to exit, or stop it (ctrl+c, then close its pane). Use for servers, watchers, and runs still going after their timeout.",
     promptSnippet: "Read, wait on, or stop a run_in_pane run",
     parameters: Type.Object({
       run: Type.String({ description: "Run ID from run_in_pane, e.g. run-2" }),
@@ -302,7 +309,11 @@ export function registerRunTools(pi: ExtensionAPI, piBlock: string) {
       if (action === "stop") {
         await stop(run);
         const code = await waitFor(run, 10, signal);
-        return report(run, code, code === undefined ? " (sent ctrl+c, but it hasn't exited)" : " after ctrl+c");
+        if (code === undefined) return report(run, code, " (sent ctrl+c, but it hasn't exited)");
+        const result = await report(run, code, " after ctrl+c; its pane was closed");
+        await close(run);
+        runs.delete(run.id);
+        return result;
       }
       const timeout = action === "wait" ? params.timeout_seconds ?? DEFAULT_TIMEOUT_S : 0;
       const code = (await stateOf(run)) === "finished" || timeout > 0 ? await waitFor(run, Math.max(timeout, 1), signal) : undefined;
