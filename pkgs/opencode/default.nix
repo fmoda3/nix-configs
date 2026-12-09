@@ -92,9 +92,9 @@ let
 
       outputHash =
         if stdenv.hostPlatform.isLinux then
-          "sha256-QH6LLkIq4INB0+hbdMHtEqfbpXJhrt5m5XYpdTSEw3c="
+          "sha256-Q7UzaWRy2dJAl+0UcyFsGFQsNZyhmJOPi9PBUWfIahI="
         else if stdenv.hostPlatform.isDarwin then
-          "sha256-DC1/Kld6DzULbFBPdy0wYqoW+DZFhgYP9wI5cNJwivs="
+          "sha256-N6QnAyr815WiUJfmTRF/NRxUX+rm/E0qtkn6+/Pd5c4="
         else
           throw "Unsupported platform";
       outputHashMode = "recursive";
@@ -102,7 +102,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "opencode";
-  version = "2.4.5";
+  version = "2.4.6";
 
   __structuredAttrs = true;
   strictDeps = true;
@@ -111,7 +111,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "anomalyco";
     repo = "opencode";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-PnQXm5mhKi014TBzIMDoiueihZO8Sk7FoP2S3Vlqk44=";
+    hash = "sha256-u/JtO1RytUbGYOaUImBDfVro8cAyxd5Crcr5tAmgxk0=";
   };
 
   postPatch =
@@ -163,7 +163,9 @@ stdenv.mkDerivation (finalAttrs: {
     runHook preBuild
 
     cd ./packages/cli
-    bun --bun ./script/build.ts --single --skip-install
+    # --skip-ripgrep: don't download/embed upstream's ripgrep (no network in the
+    # sandbox); the wrapper puts nixpkgs' rg on PATH, which opencode prefers.
+    bun --bun ./script/build.ts --single --skip-install --skip-ripgrep
     bun --bun ./script/schema.ts cli.json
     bun --bun ../schema/script/config-schema.ts config.json
 
