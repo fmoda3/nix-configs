@@ -92,9 +92,9 @@ let
 
       outputHash =
         if stdenv.hostPlatform.isLinux then
-          "sha256-Q7UzaWRy2dJAl+0UcyFsGFQsNZyhmJOPi9PBUWfIahI="
+          "sha256-1jP9/K5iTdsmJMlmtLmzUIlTLMHAy8NQaziJRXc2XGE="
         else if stdenv.hostPlatform.isDarwin then
-          "sha256-N6QnAyr815WiUJfmTRF/NRxUX+rm/E0qtkn6+/Pd5c4="
+          "sha256-ky/37npHR/ODLnVWFg+lu5jkmP9jiBWlcVdDM/ri+vM="
         else
           throw "Unsupported platform";
       outputHashMode = "recursive";
@@ -102,7 +102,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "opencode";
-  version = "2.4.6";
+  version = "2.5.1";
 
   __structuredAttrs = true;
   strictDeps = true;
@@ -111,7 +111,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "anomalyco";
     repo = "opencode";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-u/JtO1RytUbGYOaUImBDfVro8cAyxd5Crcr5tAmgxk0=";
+    hash = "sha256-X+eH+8sXI22E69d5zDWLtISmPag/T/32Q8qt7euEM2c=";
   };
 
   postPatch =
