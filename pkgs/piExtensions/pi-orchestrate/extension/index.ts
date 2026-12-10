@@ -4,9 +4,15 @@
  * `/orchestrate [name]` makes this session the coordinator of a named
  * orchestration, tracked at <home repo>/.pi/orchestrations/<name>.md. Each
  * task gets one worker: a plain Pi in its own Rex tab, in its own git
- * worktree and branch, with a session ID derived from the task (a UUID, so
- * Rex resumes it after a restart). Workers live until
+ * worktree and branch, with a session ID derived from the worktree (a UUID,
+ * so Rex resumes it after a restart). Worktrees live outside every repo, in
+ * ~/.pi/orchestrations/<home repo>/<name>/<task> (PI_ORCHESTRATE_ROOT
+ * overrides the folder), so no repo's tools walk into them. Workers live until
  * the task is closed; the user may talk to them in their tabs.
+ *
+ * Each brief ends with the tracker's Worker rules section, and names a notes
+ * folder, <home repo>/.pi/orchestrations/<name>/notes, for output too long
+ * for a reply.
  *
  * Coordinator to worker: messages go to <worktree>.inbox.jsonl; pi-orchestrate
  * in the worker delivers them as user messages (a steer when it's busy) and
@@ -66,6 +72,7 @@ import {
   modeFromEntries,
   namesFromFiles,
   nextSeq,
+  notesPath,
   parseArgs,
   parseInbox,
   parseRexEvent,
@@ -80,6 +87,7 @@ import {
   trackerPath,
   undelivered,
   workerIdentity,
+  workerRules,
   workerSessionId,
   workersFromEntries,
   worktreePath,
@@ -110,6 +118,8 @@ function realPath(path: string): string {
 
 const now = () => new Date().toISOString().slice(0, 16).replace("T", " ");
 const expandHome = (path: string) => (path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
+/** Where every orchestration's worktrees live: outside any repo. */
+const worktreeRoot = () => realPath(expandHome(process.env.PI_ORCHESTRATE_ROOT || "~/.pi/orchestrations"));
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -554,7 +564,8 @@ export default function orchestrate(pi: ExtensionAPI) {
     async execute(_id, params, _signal, _onUpdate, toolCtx) {
       ctx = toolCtx;
       if (mode.kind !== "on") return text("Not in orchestrator mode: the user starts it with /orchestrate.");
-      const gap = dispatchGap(await readFile(mode.path, "utf8").catch(() => ""), params.task_id);
+      const doc = await readFile(mode.path, "utf8").catch(() => "");
+      const gap = dispatchGap(doc, params.task_id);
       if (gap) return text(gap);
       const existing = workers.get(params.task_id);
       if (existing && !existing.closed) return text(`${params.task_id} already has a worker; send it more with message_worker.`);
@@ -567,16 +578,21 @@ export default function orchestrate(pi: ExtensionAPI) {
       if (params.after && !after) return text(`No worker recorded for ${params.after}, so there's no branch to start from.`);
       if (after && realPath(after.repo) !== realPath(repo)) return text(`${params.after} is in ${after.repo}; after only works within one repo. Name its PR in the brief instead.`);
 
-      const worktree = worktreePath(mode.home, mode.name, params.task_id);
+      const worktree = worktreePath(worktreeRoot(), mode.home, mode.name, params.task_id);
       if (existsSync(worktree)) return text(`${worktree} already exists; close the old task first or pick another task ID.`);
       const branch = branchName(mode.name, params.task_id, params.title);
       const hasBranch = (await git(["-C", repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).code === 0;
       const base = hasBranch ? branch : await baseFor(repo, after);
       await mkdir(dirname(worktree), { recursive: true });
+      // --no-track: a branch made from origin/main must not push to main.
       const added = await git(
-        hasBranch ? ["-C", repo, "worktree", "add", worktree, branch] : ["-C", repo, "worktree", "add", "-b", branch, worktree, base],
+        hasBranch
+          ? ["-C", repo, "worktree", "add", worktree, branch]
+          : ["-C", repo, "worktree", "add", "--no-track", "-b", branch, worktree, base],
       );
       if (added.code !== 0) return text(`git worktree add failed: ${(added.stderr || added.stdout).trim()}`);
+      const notes = notesPath(mode.home, mode.name);
+      await mkdir(notes, { recursive: true });
 
       const worker: WorkerRecord = {
         taskId: params.task_id,
@@ -585,10 +601,15 @@ export default function orchestrate(pi: ExtensionAPI) {
         worktree,
         branch,
         base,
-        sessionId: workerSessionId(mode.home, mode.name, params.task_id),
+        sessionId: workerSessionId(worktree),
         started: now(),
       };
-      const sent = await send(worker, "brief", briefText({ name: mode.name, taskId: params.task_id, title: params.title, brief: params.brief, worktree, branch, base }));
+      const rules = workerRules(doc, repo);
+      const sent = await send(
+        worker,
+        "brief",
+        briefText({ name: mode.name, taskId: params.task_id, title: params.title, brief: params.brief, worktree, branch, base, notes, rules }),
+      );
       const tab = await openTab(worker);
       if ("error" in tab) {
         recordWorker({ ...worker, sent });
@@ -734,7 +755,7 @@ export default function orchestrate(pi: ExtensionAPI) {
     sessionFiles.clear();
     const branch = startCtx.sessionManager.getBranch();
 
-    const identity = workerIdentity(startCtx.sessionManager.getCwd(), startCtx.sessionManager.getSessionId());
+    const identity = workerIdentity(worktreeRoot(), realPath(startCtx.sessionManager.getCwd()), startCtx.sessionManager.getSessionId());
     if (identity) {
       delivered = deliveredFromEntries(branch);
       startWorker(identity.worktree);
@@ -765,7 +786,7 @@ export default function orchestrate(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", (event) => {
     const sections = event.systemPromptOptions.sections;
-    if (mode.kind === "on") sections[SECTION] = instructions(mode);
+    if (mode.kind === "on") sections[SECTION] = instructions({ ...mode, notes: notesPath(mode.home, mode.name) });
     else delete sections[SECTION];
   });
 }

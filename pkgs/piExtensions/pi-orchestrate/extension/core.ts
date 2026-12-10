@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 
 export const DIR = ".pi/orchestrations";
 export const WORKERS_HEADING = "Workers";
+export const RULES_HEADING = "Worker rules";
 const GOAL_UNSET = "_Not set yet._";
 
 /** A file-safe name: lowercase words joined by hyphens, or "" if none. */
@@ -31,9 +32,25 @@ export function lockPath(home: string, name: string): string {
   return `${trim(home)}/${DIR}/${name}.lock`;
 }
 
-/** A task's worktree, in the home repo's ignored orchestration folder (whatever repo it is of). */
-export function worktreePath(home: string, name: string, taskId: string): string {
-  return `${trim(home)}/${DIR}/${name}/${slugify(taskId) || "task"}`;
+/** Where workers put output too long for a reply; outside every worktree, so closing a task keeps it. */
+export function notesPath(home: string, name: string): string {
+  return `${trim(home)}/${DIR}/${name}/notes`;
+}
+
+/** A home repo's folder under the worktree root: its folder name, plus a hash of its path so two repos never share one. */
+export function homeKey(home: string): string {
+  const path = trim(home);
+  const hash = createHash("sha1").update(path).digest("hex").slice(0, 8);
+  return `${slugify(path.split("/").pop() ?? "") || "repo"}-${hash}`;
+}
+
+/**
+ * A task's worktree: <root>/<home>/<orchestration>/<task>. The root is outside
+ * every repo, so no repo's tools (test runners, linters, editors) walk into
+ * another task's checkout.
+ */
+export function worktreePath(root: string, home: string, name: string, taskId: string): string {
+  return `${trim(root)}/${homeKey(home)}/${name}/${slugify(taskId) || "task"}`;
 }
 
 /** Where the coordinator writes a task's messages for its worker. */
@@ -48,13 +65,14 @@ export function branchName(name: string, taskId: string, title: string): string 
 }
 
 /**
- * The worker's Pi session ID: a name-based UUID (v5 layout) of the home repo,
- * orchestration and task. It is predictable, so the session can always be
- * found and reopened, and a UUID, so Rex's built-in rule trusts the
- * `pi --session <uuid>` Pi reports for resuming it after a restart.
+ * The worker's Pi session ID: a name-based UUID (v5 layout) of its worktree
+ * path, which names the home repo, orchestration and task. It is predictable,
+ * so the session can always be found and reopened, and a UUID, so Rex's
+ * built-in rule trusts the `pi --session <uuid>` Pi reports for resuming it
+ * after a restart.
  */
-export function workerSessionId(home: string, name: string, taskId: string): string {
-  const bytes = createHash("sha1").update(`pi-orchestrate\0${trim(home)}\0${name}\0${slugify(taskId) || "task"}`).digest();
+export function workerSessionId(worktree: string): string {
+  const bytes = createHash("sha1").update(`pi-orchestrate\0${trim(worktree)}`).digest();
   bytes[6] = (bytes[6] & 0x0f) | 0x50;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.subarray(0, 16).toString("hex");
@@ -67,17 +85,14 @@ export function sessionDirName(cwd: string): string {
 }
 
 /**
- * Which orchestration task a Pi is the worker of, from its directory and
- * session ID; undefined for any other Pi.
+ * The worktree a Pi is the worker of, from its directory and session ID;
+ * undefined for any other Pi (one the user started in a worktree by hand, say).
  */
-export function workerIdentity(
-  cwd: string,
-  sessionId: string,
-): { home: string; name: string; task: string; worktree: string } | undefined {
-  const match = trim(cwd).match(/^(.*)\/\.pi\/orchestrations\/([^/]+)\/([^/]+)$/);
-  if (!match) return undefined;
-  const [, home, name, task] = match;
-  return workerSessionId(home, name, task) === sessionId ? { home, name, task, worktree: trim(cwd) } : undefined;
+export function workerIdentity(root: string, cwd: string, sessionId: string): { worktree: string } | undefined {
+  const worktree = trim(cwd);
+  const prefix = `${trim(root)}/`;
+  if (!worktree.startsWith(prefix) || worktree.slice(prefix.length).split("/").length !== 3) return undefined;
+  return workerSessionId(worktree) === sessionId ? { worktree } : undefined;
 }
 
 /** Orchestration names from the tracker directory's file names, sorted. */
@@ -375,6 +390,26 @@ export function renderWorkers(rows: Iterable<{ worker: WorkerRecord; liveness: L
   ].join("\n")}\n`;
 }
 
+/**
+ * The rules a task's worker gets with its brief: the Worker rules section's
+ * general part, then the part under a `### <repo>` heading naming the task's
+ * repo by path or folder name. Undefined when there are none.
+ */
+export function workerRules(doc: string, repo: string): string | undefined {
+  const body = sectionBody(doc, RULES_HEADING);
+  if (!body) return undefined;
+  const path = trim(repo);
+  const names = new Set([path, path.split("/").pop() ?? ""]);
+  const kept: string[] = [];
+  let keep = true;
+  for (const line of body.split("\n")) {
+    const heading = line.match(/^### +(.*?)\s*$/);
+    if (heading) keep = names.has(trim(heading[1].replace(/`/g, "")));
+    else if (keep) kept.push(line);
+  }
+  return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim() || undefined;
+}
+
 export function skeleton(name: string, home: string, today: string): string {
   return `# Orchestration: ${name}
 
@@ -385,6 +420,8 @@ ${GOAL_UNSET}
 ## Repos
 
 - ${home} (home)
+
+## ${RULES_HEADING}
 
 ## Tasks
 
@@ -522,7 +559,10 @@ export function briefText(input: {
   worktree: string;
   branch: string;
   base: string;
+  notes: string;
+  rules?: string;
 }): string {
+  const rules = input.rules ? `\n\nRules for every worker in this orchestration:\n\n${input.rules}` : "";
   // The task comes first: a router (pi-auto-router) classifies the start of this message.
   return `${input.brief.trim()}
 
@@ -530,20 +570,21 @@ export function briefText(input: {
 
 You are the worker for task ${input.taskId} (${input.title}) of the orchestration "${input.name}". A coordinator in another Rex tab planned it; the user may also talk to you here directly.
 
-You work in the git worktree ${input.worktree}, on branch ${input.branch}, made from ${input.base}. Stay in it: other workers have their own. Commit your work on this branch; push and open a PR when the task calls for it.
+You work in the git worktree ${input.worktree}, on branch ${input.branch}, made from ${input.base}. Stay in it: other workers have their own. Commit your work on this branch; push and open a PR when the task calls for it. Push it with \`git push -u origin ${input.branch}:${input.branch}\`, never a bare \`git push\`.
 
-When you finish a piece of work, end your reply with a short report: what you changed, the PR or branch and its state, how you verified it, findings later work should know about, and follow-up tasks you suggest. The coordinator reads your replies. Messages from it start with "[Coordinator]". If you need a decision, ask in your reply and stop.`;
+When you finish a piece of work, end your reply with a short report: what you changed, the PR or branch and its state, how you verified it, findings later work should know about, and follow-up tasks you suggest. The coordinator reads your replies, but only their first few thousand characters. Write anything longer than a page (findings, a design, a test plan) to a file in ${input.notes}, named ${slugify(input.taskId) || "task"}-<topic>.md, and give its path in your report. That folder is outside your worktree and is kept when the task is closed. Messages from the coordinator start with "[Coordinator]". If you need a decision, ask in your reply and stop.${rules}`;
 }
 
 /** The system prompt section for an active orchestration. */
-export function instructions(mode: { name: string; path: string }): string {
+export function instructions(mode: { name: string; path: string; notes: string }): string {
   return `You are coordinating the orchestration "${mode.name}". Its tracker is \`${mode.path}\` (ignored by git). The tracker, not your memory, is the record: read it before planning if you haven't yet this session, and keep it current with the edit tool.
 
-Your role is to plan, delegate and integrate, not to implement. The tracker is the only file you change; edits to other files are refused. Every change to a project, however small, goes to a worker. You may read files and run read-only commands (git log, gh pr view) to plan and answer questions.
+Your role is to plan, delegate and integrate, not to implement. The tracker is the only file you change. The write and edit tools refuse other files, and the same rule holds for every other way of changing one: no shell redirection, \`sed -i\`, scripts, or git commands that change a repo. Every change to a project, however small, goes to a worker. Use the shell to read, to query (git log, gh pr view), and for things that aren't project files, such as filing a ticket the user asked for.
 
 Tracker sections you keep:
 - Goal: one paragraph, agreed with the user.
 - Repos: the repositories this orchestration touches, by path. Each task is in exactly one repo; work across repos is separate tasks, usually dependent.
+- ${RULES_HEADING}: what every worker must know that isn't in the code: how to build and test, locks or limits on shared resources, push and PR conventions, what not to touch. dispatch adds this section to each brief, so write it for the worker. Rules for one repo go under a \`### <repo folder name>\` heading and reach only that repo's workers. When a worker trips over something a rule would have prevented, add the rule.
 - Tasks: one line each with an ID (T1, T2, ...), its repo if not the home repo, a status, and what it waits on. Statuses: pending, running, in review (a PR is open), done (merged, or finished without a PR), blocked, dropped.
 - Findings: facts that workers discovered and later work depends on, with the task each came from.
 - Decisions: choices made, and who made them.
@@ -556,7 +597,8 @@ Working with the user:
 
 Workers:
 - Each task gets one worker: its own Pi in a Rex tab, in its own git worktree of the task's repo, on branch \`${mode.name}/<task>-<title>\`. The worker keeps its conversation until the task is closed, and the user may talk to it in its tab.
-- Before dispatching, write the goal (if it isn't set) and the task to the tracker. Start the worker with \`dispatch\`. Its brief must stand alone (the worker knows nothing else): the goal, the relevant files and findings, constraints, and what done means. dispatch adds where it works and how to report.
+- Before dispatching, write the goal (if it isn't set) and the task to the tracker. Start the worker with \`dispatch\`. Its brief must stand alone (the worker knows nothing else): the goal, the relevant files and findings, constraints, and what done means. dispatch adds where it works, how to report, and the ${RULES_HEADING} section, so don't repeat those rules in the brief.
+- Worker replies reach you cut to their first few thousand characters. Workers put longer output (findings, designs) in \`${mode.notes}\` and give you the path; read the file when you need the detail, and cite it in the tracker.
 - A task that depends on another task's unmerged work: pass \`after\` with that task's ID (same repo) so its branch starts from that one, and say so in the brief. Across repos, name the other task's branch or PR in the brief.
 - Send a worker more instructions, review comments, or a correction with \`message_worker\`. It reaches a busy worker at its next safe point, and reopens the worker if its tab was closed.
 - When the user is done with a task, use \`close_worker\`: it closes the tab and removes the worktree, keeping the branch. It refuses if the worktree has uncommitted changes; tell the user what's there and close with \`force\` only if they say so.
@@ -566,5 +608,7 @@ Workers:
 Worker updates arrive as messages. Updates from runs you started wake you; conversations the user has in a worker's tab arrive quietly and you see them on your next turn. For each update:
 - Update the tracker: the task's status (a PR moves it to in review; merged moves it to done), findings, new tasks from its suggestions (skip duplicates), and a log line if the plan changed.
 - Tell the user briefly what changed and what could start next. Don't start it yourself.
-- If the worker asked a question: answer it with message_worker when the goal and decisions settle it; otherwise ask the user, then record the decision.`;
+- If the worker asked a question: answer it with message_worker when the goal and decisions settle it; otherwise ask the user, then record the decision.
+
+Nothing tells you when a PR merges. When the user says a task is merged or done, check it (\`gh pr view <number> --json state,mergedAt\`) before you mark it done or close its worker, and say so if it doesn't match.`;
 }
