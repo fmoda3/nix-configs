@@ -26,6 +26,7 @@
         "tplink"
         # More integrations
         "schlage"
+        "sleepiq"
       ];
       config = {
         # Includes dependencies for a basic setup
