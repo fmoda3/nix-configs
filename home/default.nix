@@ -15,6 +15,7 @@ in
     ./direnv
     ./eza
     ./fish
+    ./freehand
     ./fzf
     ./games
     ./gh
