@@ -23,6 +23,7 @@ let
 
   settings = {
     quietStartup = true;
+    radiusIntroShown = true;
     defaultProvider = if cfg.isWork then "toast" else "claude-bridge";
     defaultModel = if cfg.isWork then "auto-claude" else "claude-opus-5-5";
     defaultTools = [
