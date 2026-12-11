@@ -33,7 +33,8 @@
  * Instructions go in the system prompt, never in a user message, so
  * pi-auto-router still classifies the user's first prompt. Workers start on
  * the coordinator's model, so from a router session each worker's own task is
- * routed. `/orchestrate off` ends the mode. PI_ORCHESTRATE_PI overrides the
+ * routed; dispatch's `model` (checked against the registry) overrides that and
+ * sticks to the worker when it is reopened. `/orchestrate off` ends the mode. PI_ORCHESTRATE_PI overrides the
  * command workers start with (default: pi).
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -67,6 +68,7 @@ import {
   inboxLine,
   inboxPath,
   instructions,
+  resolveModel,
   livenessFromStatus,
   lockPath,
   modeFromEntries,
@@ -501,7 +503,8 @@ export default function orchestrate(pi: ExtensionAPI) {
   const openTab = async (worker: WorkerRecord): Promise<{ windowId: string; blockId?: string } | { error: string }> => {
     const block = rexBlock();
     if (!block) return { error: "Workers run in Rex tabs, and this Pi isn't running in Rex." };
-    const model = ctx?.model ? ["--model", `${ctx.model.provider}/${ctx.model.id}`] : [];
+    const chosen = worker.model ?? (ctx?.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined);
+    const model = chosen ? ["--model", chosen] : [];
     const opened = await rex([
       "window", "new", "-s", block, `${worker.taskId} ${worker.title}`, "-c", worker.worktree, "--focus=false", "--json",
       "--", process.env.PI_ORCHESTRATE_PI || "pi", "--session-id", worker.sessionId, ...model,
@@ -560,6 +563,12 @@ export default function orchestrate(pi: ExtensionAPI) {
       brief: Type.String({ description: "Self-contained instructions: goal, files, findings, constraints, done means" }),
       repo: Type.Optional(Type.String({ description: "Path of the task's repo; default the home repo" })),
       after: Type.Optional(Type.String({ description: "Task ID (same repo) whose branch this one starts from" })),
+      model: Type.Optional(
+        Type.String({
+          description:
+            "Worker model as provider/id, optionally :<thinking>. Omit unless the user or the Worker rules ask for one; default your model",
+        }),
+      ),
     }),
     async execute(_id, params, _signal, _onUpdate, toolCtx) {
       ctx = toolCtx;
@@ -570,6 +579,14 @@ export default function orchestrate(pi: ExtensionAPI) {
       const existing = workers.get(params.task_id);
       if (existing && !existing.closed) return text(`${params.task_id} already has a worker; send it more with message_worker.`);
       if (!rexBlock()) return text("Workers run in Rex tabs, and this Pi isn't running in Rex.");
+      let model: string | undefined;
+      if (params.model?.trim()) {
+        const available = await toolCtx.modelRegistry.getAvailable();
+        const scoped = (toolCtx.scopedModels ?? []).map((s) => s.model);
+        const choice = resolveModel(params.model, available, scoped);
+        if (!choice.ok) return text(choice.error);
+        model = choice.spec;
+      }
 
       const repoPath = params.repo ? resolve(mode.home, expandHome(params.repo)) : mode.home;
       const repo = await gitRoot(repoPath);
@@ -603,6 +620,7 @@ export default function orchestrate(pi: ExtensionAPI) {
         base,
         sessionId: workerSessionId(worktree),
         started: now(),
+        ...(model ? { model } : {}),
       };
       const rules = workerRules(doc, repo);
       const sent = await send(

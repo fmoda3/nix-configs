@@ -136,6 +136,8 @@ export interface WorkerRecord {
   readonly base: string;
   readonly sessionId: string;
   readonly started: string;
+  /** The worker's model (`provider/id` or a pi --model pattern); default the coordinator's. */
+  readonly model?: string;
   readonly windowId?: string;
   readonly blockId?: string;
   readonly closed?: string;
@@ -355,6 +357,58 @@ export function replaceSection(doc: string, heading: string, body: string): stri
   if (end === -1) end = lines.length;
   const tail = lines.slice(end).join("\n");
   return `${lines.slice(0, start + 1).join("\n")}\n\n${body}${tail ? `\n${tail}` : ""}`;
+}
+
+// ---------------------------------------------------------------- worker models
+
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+export interface ModelRef {
+  readonly provider: string;
+  readonly id: string;
+}
+
+export type ModelChoice = { readonly ok: true; readonly spec: string } | { readonly ok: false; readonly error: string };
+
+const modelKey = (m: ModelRef) => `${m.provider}/${m.id}`;
+
+/**
+ * Resolves a dispatch `model` to an exact `provider/id[:thinking]` among the
+ * models this Pi can use. A bare ID is accepted when one provider offers it.
+ * `suggested` (the session's scoped models, if any) is listed first on error.
+ */
+export function resolveModel(
+  raw: string,
+  available: readonly ModelRef[],
+  suggested: readonly ModelRef[] = [],
+): ModelChoice {
+  const listing = () => {
+    const preferred = suggested.length ? suggested : available;
+    const keys = [...new Set(preferred.map(modelKey))];
+    const shown = keys.slice(0, 40).join(", ");
+    const more = keys.length > 40 ? `, and ${keys.length - 40} more` : "";
+    return keys.length ? ` ${suggested.length ? "Scoped models" : "Available models"}: ${shown}${more}.` : " No models are available.";
+  };
+  const spec = raw.trim();
+  let name = spec;
+  let thinking = "";
+  const colon = spec.lastIndexOf(":");
+  const whole = available.some((m) => modelKey(m) === spec || m.id === spec);
+  if (!whole && colon > 0 && (THINKING_LEVELS as readonly string[]).includes(spec.slice(colon + 1))) {
+    name = spec.slice(0, colon);
+    thinking = spec.slice(colon);
+  }
+  if (!name) return { ok: false, error: `Give the model as provider/id.${listing()}` };
+
+  const exact = available.find((m) => modelKey(m) === name);
+  if (exact) return { ok: true, spec: modelKey(exact) + thinking };
+  const byId = available.filter((m) => m.id === name);
+  const providers = [...new Set(byId.map((m) => m.provider))];
+  if (providers.length === 1) return { ok: true, spec: modelKey(byId[0]) + thinking };
+  if (providers.length > 1) {
+    return { ok: false, error: `"${name}" is offered by ${providers.join(", ")}; give it as provider/id.` };
+  }
+  return { ok: false, error: `"${name}" isn't a model this Pi can use. Omit model to use yours.${listing()}` };
 }
 
 /** Why the tracker isn't ready to dispatch a task, or undefined. */
@@ -599,6 +653,7 @@ Workers:
 - Each task gets one worker: its own Pi in a Rex tab, in its own git worktree of the task's repo, on branch \`${mode.name}/<task>-<title>\`. The worker keeps its conversation until the task is closed, and the user may talk to it in its tab.
 - Before dispatching, write the goal (if it isn't set) and the task to the tracker. Start the worker with \`dispatch\`. Its brief must stand alone (the worker knows nothing else): the goal, the relevant files and findings, constraints, and what done means. dispatch adds where it works, how to report, and the ${RULES_HEADING} section, so don't repeat those rules in the brief.
 - Worker replies reach you cut to their first few thousand characters. Workers put longer output (findings, designs) in \`${mode.notes}\` and give you the path; read the file when you need the detail, and cite it in the tracker.
+- Leave dispatch's \`model\` out: workers start on your model, and from a router that routes each worker's own task. Set it only when the user asks for a model, or the ${RULES_HEADING} name one for the repo, and give it as \`provider/id\` (optionally \`:<thinking>\`). Don't pick a model on your own to save cost or add capability; suggest it to the user instead. If dispatch rejects the model, it lists the valid ones.
 - A task that depends on another task's unmerged work: pass \`after\` with that task's ID (same repo) so its branch starts from that one, and say so in the brief. Across repos, name the other task's branch or PR in the brief.
 - Send a worker more instructions, review comments, or a correction with \`message_worker\`. It reaches a busy worker at its next safe point, and reopens the worker if its tab was closed.
 - When the user is done with a task, use \`close_worker\`: it closes the tab and removes the worktree, keeping the branch. It refuses if the worktree has uncommitted changes; tell the user what's there and close with \`force\` only if they say so.
