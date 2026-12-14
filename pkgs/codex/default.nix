@@ -72,17 +72,17 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "codex";
-  version = "0.177.3";
+  version = "0.177.4";
 
   src = fetchFromGitHub {
     owner = "openai";
     repo = "codex";
     rev = finalAttrs.buildCommit;
-    hash = "sha256-+F6+o65JDjYEDPFZ0GNbDdnQuarpK1mVULhpjVS+3P0=";
+    hash = "sha256-KPYgvk+sJ68urq3E+J/HlvAhv18s21kSCJ0f+z62ABA=";
   };
 
   # Matching client/helper stamps; build_id() requires a full commit SHA.
-  buildCommit = "58a34cdec07973026e933ce8ee6d436df11d22b9";
+  buildCommit = "50c90d2e9294930c2a5ee77eb106498f1e2a096e";
 
   sourceRoot = "${finalAttrs.src.name}/codex-rs";
 
