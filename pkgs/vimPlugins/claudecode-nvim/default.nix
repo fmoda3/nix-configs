@@ -4,12 +4,12 @@
 }:
 vimUtils.buildVimPlugin {
   pname = "claudecode-nvim";
-  version = "2026-12-12";
+  version = "2026-12-14";
   src = fetchFromGitHub {
     owner = "coder";
     repo = "claudecode.nvim";
-    rev = "15e37a55c12f98e0f9e8a064192b8db513643457";
-    sha256 = "sha256-Xp+lv/Ff8I2Kpluk+W1Rew3/cxVYXUmXZrI0YIlwX0M=";
+    rev = "d9ab81b9e21e15f26c6f31bb6b9dae37757a0efe";
+    sha256 = "sha256-7DDF4bmzf3Y57GMiU4eSG8K4Gj9Tgnpks26zwBkxZjU=";
   };
   dependencies = [ vimPlugins.snacks-nvim ];
   meta.homepage = "https://github.com/coder/claudecode.nvim/";
