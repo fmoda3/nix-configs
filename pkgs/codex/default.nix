@@ -72,21 +72,21 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "codex";
-  version = "0.177.4";
+  version = "0.178.0";
 
   src = fetchFromGitHub {
     owner = "openai";
     repo = "codex";
     rev = finalAttrs.buildCommit;
-    hash = "sha256-KPYgvk+sJ68urq3E+J/HlvAhv18s21kSCJ0f+z62ABA=";
+    hash = "sha256-ls/Hb3jtxm2XpWPpIh3cDmAgs0PDv65oMxF1vXmSkLQ=";
   };
 
   # Matching client/helper stamps; build_id() requires a full commit SHA.
-  buildCommit = "50c90d2e9294930c2a5ee77eb106498f1e2a096e";
+  buildCommit = "1009efd55b938f3e7c7e04d2ca19e4e54b2d389d";
 
   sourceRoot = "${finalAttrs.src.name}/codex-rs";
 
-  cargoHash = "sha256-VhI0Y14sF+WoMW8TF6tJe1/Km1qcJ0P582tU1Z3zsqs=";
+  cargoHash = "sha256-X6rgy9ZvkJ4GN/eRWI27JNqSjzdhFUaQMR9JqZCuKIU=";
   # Disable bundled Opus so OPUS_LIB_DIR selects nixpkgs' libopus.
   cargoDeps =
     (rustPlatform.fetchCargoVendor {
