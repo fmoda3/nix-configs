@@ -14,5 +14,5 @@ buildPiExtension {
   };
 
   npmDepsFetcherVersion = 2;
-  npmDepsHash = "sha256-g95Nhq4Tqyz8GXqZ6CT7pypOMsloPNjL17JD9kqK5yA=";
+  npmDepsHash = "sha256-bCid9XsV6l2JWU/qFBK93tm+EvizjQzADGVMssVUnS4=";
 }
