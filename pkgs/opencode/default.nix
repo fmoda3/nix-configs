@@ -73,7 +73,7 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "opencode";
-  version = "2.5.1";
+  version = "2.6.3";
 
   __structuredAttrs = true;
   strictDeps = true;
@@ -82,7 +82,7 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "anomalyco";
     repo = "opencode";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-X+eH+8sXI22E69d5zDWLtISmPag/T/32Q8qt7euEM2c=";
+    hash = "sha256-YgV1j2zzdBMI3id1HE93jSPp1900LV1Yur/bhXZC2hE=";
   };
 
   postPatch =
@@ -101,7 +101,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   bunDeps = fetchBunDeps {
     inherit (finalAttrs) pname version src;
-    hash = "sha256-JD3M2ZXdpoOSLM6KawcIaSvYvPe0FDRtvhLalgnf3pA=";
+    hash = "sha256-7kLQ0Jzj/itC3SIMnw899GAYEfnXFN37RNgq3cadj7g=";
   };
 
   nativeBuildInputs = [
@@ -134,9 +134,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     bun install \
       --filter './' \
-      --filter './packages/app' \
       --filter './packages/cli' \
-      --filter './packages/desktop' \
       --offline \
       --frozen-lockfile \
       --ignore-scripts
@@ -152,7 +150,9 @@ stdenv.mkDerivation (finalAttrs: {
     cd ./packages/cli
     # --skip-ripgrep: don't download/embed upstream's ripgrep (no network in the
     # sandbox); the wrapper puts nixpkgs' rg on PATH, which opencode prefers.
-    bun --bun ./script/build.ts --single --skip-install --skip-ripgrep
+    # --skip-web-ui: the embedded Rune Web UI is a Rust/WASM bundle built via
+    # pwsh; build headless like nixpkgs does (TUI and API are unaffected).
+    bun --bun ./script/build.ts --single --skip-install --skip-ripgrep --skip-web-ui
     bun --bun ./script/schema.ts cli.json
     bun --bun ../schema/script/config-schema.ts config.json
 
