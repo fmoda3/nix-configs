@@ -18,7 +18,7 @@
     };
 
     # Keep Hermes' own nixpkgs pin: its Python/toolchain versions are lock-derived.
-    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.4";
+    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.7";
 
     # Other sources
     systems.url = "github:nix-systems/default";

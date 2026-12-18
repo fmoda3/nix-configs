@@ -66,7 +66,7 @@
       enable = true;
       # Upstream defaults the runtime install stamp to 0.0.0, even on release tags.
       package = inputs.hermes-agent.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
-        version = "1.0.4";
+        version = "1.0.7";
       };
       addToSystemPackages = true;
       environment.SEARXNG_URL = "http://127.0.0.1:8888";
@@ -76,9 +76,9 @@
           name = "hermes-conduit-notifier";
           owner = "kaishi00";
           repo = "hermes-conduit-notifier";
-          # Plugin 0.277.3; pin independently of the Hermes release.
-          rev = "0916100986d2a77bf6a8a538b0fbb369a3881c2f";
-          hash = "sha256-LWbl2jZro4d2PvJU0k82CzdLfQahhawOH4mgKD0cGck=";
+          # Plugin 0.298.2; pin independently of the Hermes release.
+          rev = "86432691e7edb3ef06991a54ad4e2e1c107b61a3";
+          hash = "sha256-PNA8tKYQvM0DtyCxKfCe0rGRchYkYeVdFf6Y8RG9yWs=";
         })
       ];
 
