@@ -9,8 +9,8 @@ buildPiExtension {
   src = fetchFromGitHub {
     owner = "nicobailon";
     repo = "pi-subagents";
-    rev = "b6a9b33c48e45be1603d58bd8ea30031999bd81c";
-    sha256 = "sha256-DRiCfG/MPL8twi2Z8dXZlAjMLGCQWXrgQf372a+xXzs=";
+    rev = "f20348e9f7bc4aebd7646b7371714db10826cf24";
+    sha256 = "sha256-W0aQBtdAo71FwAevEJhHBdq2NyEG2UtUVfHje0vg6y4=";
   };
 
   npmDepsHash = "sha256-iUL7l5zEKAbkDPKf7ZbhWyQd/5xUgqw3+OpkLTMG1Yk=";
