@@ -25,14 +25,14 @@ let
 in
 python3Packages.buildPythonApplication (finalAttrs: {
   pname = "freehand";
-  version = "0.1.5";
+  version = "0.1.6";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "microsoft";
     repo = "FreeHand";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-dmyw5A4gMvWS39Z15o/U+H92z6XePCk11onMnrd+0hg=";
+    hash = "sha256-bHKRg7i54s4xpOWMHIdHJSKW8hzW5cAtJ4647F1bAjs=";
   };
 
   build-system = with python3Packages; [ setuptools ];
@@ -40,6 +40,7 @@ python3Packages.buildPythonApplication (finalAttrs: {
   dependencies = [
     anthropic
   ] ++ (with python3Packages; [
+    pillow
     prompt-toolkit
     rich
   ]);
