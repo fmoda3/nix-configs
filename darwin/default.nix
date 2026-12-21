@@ -56,6 +56,7 @@ in
           # Large FOD builds (e.g. opencode's node_modules, ~5 GB output) need
           # far more scratch space than the 20 GB default.
           virtualisation.darwin-builder.diskSize = 60 * 1024;
+          boot.binfmt.emulatedSystems = [ "x86_64-linux" ];
         };
       };
     };
