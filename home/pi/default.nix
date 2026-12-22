@@ -24,7 +24,7 @@ let
   settings = {
     quietStartup = true;
     defaultProvider = if cfg.isWork then "toast" else "claude-bridge";
-    defaultModel = if cfg.isWork then "auto-claude" else "claude-opus-5-5";
+    defaultModel = if cfg.isWork then "auto-claude" else "claude-opus-5-6";
     defaultTools = [
       "+codemode"
     ];
