@@ -4,13 +4,13 @@
 
 buildPiExtension {
   pname = "pi-context";
-  version = "2026-12-16";
+  version = "2026-12-25";
 
   src = fetchFromGitHub {
     owner = "ttttmr";
     repo = "pi-context";
-    rev = "d59408c55482ff0d40755677ed6cc67cb0178699";
-    sha256 = "sha256-PrRz+uHm28DRFc5vqbArqCMjU5CbZGAjrS4u97z4vJQ=";
+    rev = "8552dbb8f5983aa90e4a5eca6110f5327320d190";
+    sha256 = "sha256-o4I1gZvDwGRLEWaqi/Y099Xui/CroWvplppzOX3Q4YE=";
   };
 
   prunePaths = [ ".github" ];
