@@ -41,10 +41,10 @@ export const LEVELS: readonly Level[] = ["trivial", "simple", "moderate", "compl
  * Levels whose cost warrants an explicit acknowledgement before being applied,
  * per family.
  *
- * Only `extreme` is gated on either ladder: Fable 5.2 `high` on Claude (≈3.7×
- * a `moderate` route per task) and GPT-6.2 Astra `xhigh` on GPT (≈6.1×). `hard` is cheap
- * enough to run unasked: Fable 5.2 `medium` is ≈1.6× on Claude, GPT-6.2 Sol
- * `max` ≈2.5× on GPT. The classifier may suggest a
+ * Only `extreme` is gated on either ladder: Opus 5.6 `max` on Claude (≈15.6×
+ * a `moderate` route per task) and GPT-6.3 Astra `xhigh` on GPT (≈7.1×). `hard`
+ * is cheap enough to run unasked: Opus 5.6 `high` is ≈3× on Claude, GPT-6.2 Sol
+ * `max` ≈2.4× on GPT. The classifier may suggest a
  * gated level, because refusing would make it useless for the work that
  * genuinely needs it, but spending that much must not happen without the user
  * saying so.
@@ -162,11 +162,11 @@ export type ClassifyOutcome =
  * point that put it on the frontier.
  */
 export interface Rung {
-  /** Normalized model id, e.g. "claude-opus-5-5" (see `normalizeModelId`). */
+  /** Normalized model id, e.g. "claude-opus-5-6" (see `normalizeModelId`). */
   readonly model: string;
   readonly effort: Effort;
   /**
-   * Artificial Analysis Intelligence Index v5.0.1 score and cost per index task
+   * Artificial Analysis Intelligence Index v5.1.1 score and cost per index task
    * (USD, list price incl. cache) for this pair: the evidence that put it on the
    * frontier. At runtime it is read for one thing, the cost multiple stated in
    * the spend confirmation (`costMultiple`).
@@ -180,7 +180,7 @@ export interface ResolvedTarget {
   readonly level: Level;
   readonly provider: string;
   readonly modelId: string;
-  /** Display label, e.g. "claude-opus-5-5". */
+  /** Display label, e.g. "claude-opus-5-6". */
   readonly label: string;
   /** The rung's effort, before clamping to the model. */
   readonly effort: Effort;
@@ -194,7 +194,7 @@ export interface ResolvedTarget {
  * never provider ids.
  */
 export interface RouteExplanation {
-  /** Display label of the physical model, e.g. "Claude Opus 5.5". */
+  /** Display label of the physical model, e.g. "Claude Opus 5.6". */
   readonly label: string;
   /** The level actually routed to, after the offset, substitution and any decline. */
   readonly level: Level;

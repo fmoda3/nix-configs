@@ -135,16 +135,15 @@ export function toolChoiceFor(api: string): Record<string, unknown> {
 /**
  * Models that reject a forced tool choice outright.
  *
- * Claude Opus 5.5 always reasons (adaptive thinking is on for every request), and
- * Anthropic does not allow forcing a tool while thinking: the request fails with
- * `tool_choice: type "tool" and "any" are not supported for this model`. Opus 5.5
- * is the Claude classifier's fallback when Haiku is unavailable, so forcing there
- * would fail every classification. Offered the tool instead, it called it 72/72 times.
- * Claude Fable 5.2 also always thinks and rejects forcing the same way. It is the
- * classifier only when neither Haiku 5.5 nor Opus 5.5 is available. Normalized
- * ids, matched exactly.
+ * Claude Sonnet 5.6 and Opus 5.6 always reason (adaptive thinking is on for every
+ * request), and Anthropic does not allow forcing a tool on them: the request
+ * fails with a 400. They are the Claude classifier's fallbacks, in that order,
+ * when Haiku is unavailable, so forcing there would fail every classification.
+ * They are offered the tool instead. Every Claude model on the ladder other than
+ * Haiku must be listed here if it rejects forcing. Normalized ids, matched
+ * exactly.
  */
-const REJECTS_FORCED_TOOL_CHOICE = new Set(["claude-opus-5-5", "claude-fable-5-2"]);
+const REJECTS_FORCED_TOOL_CHOICE = new Set(["claude-sonnet-5-6", "claude-opus-5-6"]);
 
 export function rejectsForcedToolChoice(model: { readonly id: string }): boolean {
   return REJECTS_FORCED_TOOL_CHOICE.has(normalizeModelId(model.id));

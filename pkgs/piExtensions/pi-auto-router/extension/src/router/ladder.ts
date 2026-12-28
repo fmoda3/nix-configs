@@ -3,7 +3,7 @@
  *
  * The rung ladders: for each family, one fixed `(model, effort)` pair per
  * difficulty level, chosen from the Pareto frontier of capability against cost
- * per task on the Artificial Analysis Intelligence Index v5.0.1 — and their
+ * per task on the Artificial Analysis Intelligence Index v5.1.1 — and their
  * resolution against the models actually available in this session.
  *
  * The classifier only ever emits a `Level`. Turning that into a model and an
@@ -32,71 +32,70 @@ export interface AvailableModel {
 }
 
 /**
- * The Claude ladder: Haiku 5.5, then Opus 5.5 `medium`, then Fable 5.2.
+ * The Claude ladder: Haiku 5.5 at the bottom, then Sonnet 5.6, then Opus 5.6.
  *
- * Numbers are AA Intelligence Index v5.0.1. Haiku 5.5 is the
- * frontier up to $0.41 (`max`), and beats Opus 5.5 `low` and Sonnet 5.5 `low`
- * and `medium`. Opus 5.5 `medium` (48.2, $2.45) is next. Above it, Fable 5.2
- * beats Opus 5.5 at the efforts the ladder used to take from it: Fable `low`
- * (53.9, $3.10) beats Opus `high` (51.8, $3.46), and Fable `high` (61.8,
- * $9.08) beats Opus `max` (59.1, $10.04), each higher, cheaper and faster.
+ * Numbers are AA Intelligence Index v5.1.1 (not comparable with v5.0.1).
  *
- * `hard` is Fable `medium` (56.4, $3.80), not Opus `xhigh` (57.4, $6.05),
- * which is also on the frontier: it is 1 point lower (4.5 lower on
- * Terminal-Bench 4.0) for 63% of the cost and half the time. It keeps
- * `complex` to `extreme` on one model, so escalating changes only the effort
- * and keeps the prompt cache. Fable `xhigh` (+0.4 over `high` for 1.6x) and
- * `max` ($26.54) are skipped. Fable has no `off`; no rung uses it.
+ * `trivial` is Haiku 5.5 `low`, not `medium` (22.1, $0.463): `medium` costs 83%
+ * of Sonnet 5.6 `low` for half the score. Haiku `high` and above are dominated
+ * by Sonnet 5.6 `low`.
  *
- * Sonnet 5.5 `high` (41.5, $1.64) is still the only point in the 10x gap
- * between Haiku `xhigh` and Opus `medium`, and still gets no level. Fable 5.1
- * is dominated at every effort.
+ * Opus 5.6 takes everything from `complex` up, so escalating there changes only
+ * the effort and keeps the prompt cache. It dominates Fable 5.2 at every
+ * effort: Opus `low` beats Fable `high` (58.1, $11.00), and Opus `xhigh` beats
+ * Fable `max` (61.9, $32.67).
+ *
+ * Skipped although on the frontier:
+ *   - Sonnet `high` (54.2, $1.425): Opus `low` is +4.5 for $0.02 more, and faster.
+ *   - Opus `medium` (58.9, $1.622): +0.2 over `low` for 1.12x the cost.
+ *   - Opus `xhigh` (62.1, $3.477): +0.9 over `high` for 1.6x, while `max` is a
+ *     real step (+4.0), at about what Fable `high` cost here.
+ * Sonnet `xhigh` and `max` are dominated by Opus.
  *
  * Haiku 5.5 is also the Claude classifier (the `trivial` rung). Sent with no
  * reasoning option, pi-ai's anthropic-messages api turns its adaptive thinking
  * off (`thinking: {type: "disabled"}`), so the classifier tool can still be
- * forced.
+ * forced. Sonnet 5.6 and Opus 5.6 allow neither (see `rejectsForcedToolChoice`).
  */
 const CLAUDE_RUNGS: Readonly<Record<Level, Rung>> = {
-  trivial: { model: "claude-haiku-5-5", effort: "medium", benchmark: { index: 24.6, costPerTask: 0.092 } },
-  simple: { model: "claude-haiku-5-5", effort: "xhigh", benchmark: { index: 34.6, costPerTask: 0.25 } },
-  moderate: { model: "claude-opus-5-5", effort: "medium", benchmark: { index: 48.2, costPerTask: 2.45 } },
-  complex: { model: "claude-fable-5-2", effort: "low", benchmark: { index: 53.9, costPerTask: 3.1 } },
-  hard: { model: "claude-fable-5-2", effort: "medium", benchmark: { index: 56.4, costPerTask: 3.8 } },
-  extreme: { model: "claude-fable-5-2", effort: "high", benchmark: { index: 61.8, costPerTask: 9.08 } },
+  trivial: { model: "claude-haiku-5-5", effort: "low", benchmark: { index: 17.2, costPerTask: 0.184 } },
+  simple: { model: "claude-sonnet-5-6", effort: "low", benchmark: { index: 45.9, costPerTask: 0.556 } },
+  moderate: { model: "claude-sonnet-5-6", effort: "medium", benchmark: { index: 49.1, costPerTask: 0.741 } },
+  complex: { model: "claude-opus-5-6", effort: "low", benchmark: { index: 58.7, costPerTask: 1.443 } },
+  hard: { model: "claude-opus-5-6", effort: "high", benchmark: { index: 61.2, costPerTask: 2.198 } },
+  extreme: { model: "claude-opus-5-6", effort: "max", benchmark: { index: 65.2, costPerTask: 11.536 } },
 };
 
 /**
  * The GPT ladder: GPT-6.1 Terra at the bottom, GPT-6.2 Sol through the
- * middle, GPT-6.2 Astra on top.
+ * middle, GPT-6.3 Astra on top.
  *
- * Numbers are AA Intelligence Index v5.0.1. Terra `low`
- * (29.4, $0.071) beats Luna `high`, `xhigh` and `max`, and holds `trivial`.
+ * Numbers are AA Intelligence Index v5.1.1 (not comparable with v5.0.1). Terra
+ * `low` beats Luna at `high`, `xhigh` and `max`, and holds `trivial`.
  *
  * GPT-6.2 Sol takes `simple` to `hard`, so escalating among them changes only
- * the effort and keeps the prompt cache. Sol 6.2 `low` (40.6, $0.184) replaces
- * Terra `medium` (38.2, $0.169) at `simple`: +2.4 points and 37.9% vs 32.3% on
- * Terminal-Bench 4.0 for 1.09x the cost, in half the time. Sol 6.2 `medium`
- * (52.7, $0.41) beats Sol 6.1 `xhigh` (52.5, $0.76), and Sol 6.2 `high`
- * (54.9, $0.56) is cheaper than Sol 6.1 `high`, so GPT-6.1 Sol is dominated at
- * every effort. `hard` is Sol 6.2 `max` (57.3, $1.01), not `xhigh` (55.7,
- * $0.65): `xhigh` is only +0.8 over `high` and lower on Terminal-Bench (56.1%
- * vs 58.6%), while `max` is a real step (60.1%).
+ * the effort and keeps the prompt cache. Sol `low` is +2.2 over Terra `medium`
+ * (33.7, $0.204) for 1.08x the cost, in less time. `hard` is Sol `max`, not
+ * `xhigh` (51.8, $0.733), which is only +0.7 over `high` and lower on
+ * Terminal-Bench 4.1 (55.1% vs 58.1%), while `max` is a real step (60.1%).
+ * Astra `medium` (53.7, $1.205) ties `max` in under a third of the time, but is
+ * just off the frontier and would switch models.
  *
- * GPT-6.2 Astra `xhigh` (61.6, $2.52) takes `extreme` from GPT-6 Astra `xhigh`
- * (55.3, $3.66): +6.3 points for 69% of the cost, and the best GPT
- * Terminal-Bench score (64.1%). GPT-6 Astra is dominated at every effort.
+ * GPT-6.3 Astra `xhigh` takes `extreme` from GPT-6.2 Astra, which AA marks as
+ * deprecated in favour of 6.3 and publishes no v5.1.1 cost for. Astra `high`
+ * (57.6, $2.393) and `max` (61.5, $8.705) are also on the frontier; `max` is
+ * skipped as +2.6 over `xhigh` for 2.6x the cost and twice the time.
  *
- * The `openai-codex` provider declares `max` for every GPT-6 model, and pi
- * sends it as `reasoning.effort`, so every rung's effort reaches the model.
+ * The `openai-codex` provider declares `low` to `max` for every model here, and
+ * pi sends it as `reasoning.effort`, so every rung's effort reaches the model.
  */
 const GPT_RUNGS: Readonly<Record<Level, Rung>> = {
-  trivial: { model: "gpt-6.1-terra", effort: "low", benchmark: { index: 29.4, costPerTask: 0.071 } },
-  simple: { model: "gpt-6.2-sol", effort: "low", benchmark: { index: 40.6, costPerTask: 0.184 } },
-  moderate: { model: "gpt-6.2-sol", effort: "medium", benchmark: { index: 52.7, costPerTask: 0.41 } },
-  complex: { model: "gpt-6.2-sol", effort: "high", benchmark: { index: 54.9, costPerTask: 0.56 } },
-  hard: { model: "gpt-6.2-sol", effort: "max", benchmark: { index: 57.3, costPerTask: 1.01 } },
-  extreme: { model: "gpt-6.2-astra", effort: "xhigh", benchmark: { index: 61.6, costPerTask: 2.52 } },
+  trivial: { model: "gpt-6.1-terra", effort: "low", benchmark: { index: 25.0, costPerTask: 0.078 } },
+  simple: { model: "gpt-6.2-sol", effort: "low", benchmark: { index: 35.9, costPerTask: 0.22 } },
+  moderate: { model: "gpt-6.2-sol", effort: "medium", benchmark: { index: 47.9, costPerTask: 0.474 } },
+  complex: { model: "gpt-6.2-sol", effort: "high", benchmark: { index: 51.1, costPerTask: 0.648 } },
+  hard: { model: "gpt-6.2-sol", effort: "max", benchmark: { index: 53.8, costPerTask: 1.142 } },
+  extreme: { model: "gpt-6.3-astra", effort: "xhigh", benchmark: { index: 58.9, costPerTask: 3.376 } },
 };
 
 /** A family's rungs, one per level. */
@@ -235,12 +234,11 @@ export function resolveClassifierModel(family: Family, available: readonly Avail
  * This is not cosmetic. Support genuinely varies across the catalogue:
  *
  *   claude-haiku-5-5    off, low → max      (`minimal` disabled)
- *   claude-opus-5-5     low → max           (`off` and `minimal` disabled)
- *   claude-fable-5-2    minimal → max       (`off` disabled)
+ *   claude-sonnet-5-6   low → max           (`off` and `minimal` disabled)
+ *   claude-opus-5-6     low → max           (`off` and `minimal` disabled)
  *   gpt-6.1-terra       off → max
- *   gpt-6.1-sol         minimal → max       (`off` is explicitly disabled)
- *   gpt-6-astra         minimal → max       (`off` is explicitly disabled)
- *   gpt-6.2-sol, -astra low → max           (`off` and `minimal` disabled)
+ *   gpt-6.2-sol         minimal → max       (`off` disabled; `minimal` sent as `low`)
+ *   gpt-6.3-astra       minimal → max       (`off` disabled; `minimal` sent as `low`)
  *
  * Applying an unsupported level is worse than merely useless: pi's
  * `clampThinkingLevel` silently walks the request to the nearest supported

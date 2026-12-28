@@ -4,8 +4,8 @@ Two [virtual models](https://pi.dev/docs/latest/virtual-models) for pi (1.0+). S
 
 | Model | Available when | Routes on |
 |---|---|---|
-| `anthropic/auto-claude` — *Auto (Claude)* | you are signed in to `anthropic` | the [Claude ladder](#what-it-routes-to): Haiku 5.5 at `medium` and `xhigh`, Opus 5.5 at `medium`, then Fable 5.2 from `low` to `high` effort |
-| `openai-codex/auto-gpt` — *Auto (GPT)* | you are signed in to `openai-codex` | the [GPT ladder](#what-it-routes-to): GPT-6.1 Terra → GPT-6.2 Sol → GPT-6.2 Astra |
+| `anthropic/auto-claude` — *Auto (Claude)* | you are signed in to `anthropic` | the [Claude ladder](#what-it-routes-to): Haiku 5.5 → Sonnet 5.6 → Opus 5.6 |
+| `openai-codex/auto-gpt` — *Auto (GPT)* | you are signed in to `openai-codex` | the [GPT ladder](#what-it-routes-to): GPT-6.1 Terra → GPT-6.2 Sol → GPT-6.3 Astra |
 
 ```bash
 pi --model anthropic/auto-claude      # or pick it in /model, or set it as your default
@@ -21,7 +21,7 @@ On the first prompt of a session, a small fast model judges how demanding the re
 
 ```
  [Auto (Claude)] ⋯ Assessing route…
- [Auto (Claude)] Routed to Claude Fable 5.2 · low thinking (complex)
+ [Auto (Claude)] Routed to Claude Opus 5.6 · low thinking (complex)
  Why: Touches auth and billing together, so a mistake is expensive.
 ```
 
@@ -53,17 +53,17 @@ A prompt like `implement PROJ-1234`, `fix the issue at <url>` or `do what docs/p
 
 Code files don't trigger it: a prompt that names `src/auth.ts` describes its own task, and reading code is the agent's normal work. Then:
 
-1. The session starts on the **scout rung** — the `simple` level, Haiku 5.5 · xhigh or GPT-6.2 Sol · low — which is plenty for reading a ticket, an issue, a page or a file.
+1. The session starts on the **scout rung** — the `simple` level, Sonnet 5.6 · low or GPT-6.2 Sol · low — which is plenty for reading a ticket, an issue, a page or a file.
 2. At the first request after the agent's first tool results, the classifier runs again with the prompt **and an excerpt of what was read** (each result capped at 3,000 characters, 8,000 in total), and the real level is stored.
 3. The route switches there, mid-turn. That costs one prompt-cache miss; everything after it is sticky as usual.
 
 ```
  can you look at .pi/feature-ideas.md and see whats left to implement
- [Auto (Claude)] Reading context first: routed to Claude Haiku 5.5 · xhigh thinking (simple)
+ [Auto (Claude)] Reading context first: routed to Claude Sonnet 5.6 · low thinking (simple)
  The request names .pi/feature-ideas.md; classifying once it has been read.
  read .pi/feature-ideas.md
  [Auto (Claude)] ⋯ Assessing route with what was read…
- [Auto (Claude)] Routed to Claude Haiku 5.5 · xhigh thinking (simple)
+ [Auto (Claude)] Routed to Claude Sonnet 5.6 · low thinking (simple)
  Why: Request asks to audit a feature-ideas document against code; document lists 4 numbered items…
  (classified after reading the context)
 ```
@@ -74,14 +74,14 @@ pi's footer shows both halves — the selected auto model and the routed model �
 
 ## Expensive routes still ask
 
-On both ladders only `extreme` needs an explicit yes: Fable 5.2 `high` costs about 3.7× a `moderate` route per task, and GPT-6.2 Astra `xhigh` about 6×. `hard` runs without asking (about 1.6× on Claude, 2.5× on GPT):
+On both ladders only `extreme` needs an explicit yes: Opus 5.6 `max` costs about 15.6× a `moderate` route per task, and GPT-6.3 Astra `xhigh` about 7.1×. `hard` runs without asking (about 3× on Claude, 2.4× on GPT):
 
 ```
-Use Claude Fable 5.2 · high thinking?
+Use Claude Opus 5.6 · max thinking?
 Why: Race condition spanning the scheduler and two consumers.
 Classified hard; +1 for high effort → extreme.
 
-The extreme route costs about 3.7× a moderate one per task. Route this session to Claude Fable 5.2 · high thinking? Declining routes to Claude Fable 5.2 · medium thinking instead.
+The extreme route costs about 15.6× a moderate one per task. Route this session to Claude Opus 5.6 · max thinking? Declining routes to Claude Opus 5.6 · high thinking instead.
 ```
 
 The dialog opens before the routing record is printed, so it carries the reason itself: the classifier's `Why:` when the prompt was just classified, and the effort shift when effort is what pushed it over. A later prompt that crosses into a gated level only because you turned effort up shows just the shift line — there is no new classification, and the original reason explains the classified level, not the increase.
@@ -94,22 +94,22 @@ The classifier never picks a model or an effort. It picks one of six **levels** 
 
 | Level | `auto-claude` | `auto-gpt` |
 |---|---|---|
-| `trivial` | `claude-haiku-5-5` · medium | `gpt-6.1-terra` · low |
-| `simple` | `claude-haiku-5-5` · xhigh | `gpt-6.2-sol` · low |
-| `moderate` | `claude-opus-5-5` · medium | `gpt-6.2-sol` · medium |
-| `complex` | `claude-fable-5-2` · low | `gpt-6.2-sol` · high |
-| `hard` | `claude-fable-5-2` · medium | `gpt-6.2-sol` · max |
-| `extreme` | `claude-fable-5-2` · high ⚠ | `gpt-6.2-astra` · xhigh ⚠ |
+| `trivial` | `claude-haiku-5-5` · low | `gpt-6.1-terra` · low |
+| `simple` | `claude-sonnet-5-6` · low | `gpt-6.2-sol` · low |
+| `moderate` | `claude-sonnet-5-6` · medium | `gpt-6.2-sol` · medium |
+| `complex` | `claude-opus-5-6` · low | `gpt-6.2-sol` · high |
+| `hard` | `claude-opus-5-6` · high | `gpt-6.2-sol` · max |
+| `extreme` | `claude-opus-5-6` · max ⚠ | `gpt-6.3-astra` · xhigh ⚠ |
 
 ⚠ asks first — see [above](#expensive-routes-still-ask).
 
-**Model and effort are chosen together because they overlap.** A bigger model at low effort is often both smarter *and* cheaper than a smaller one at high effort, since the smaller model burns far more reasoning tokens to get there. Every pair above is on the Pareto frontier of capability against measured cost per task; everything off it is never routed to. That is why Opus 5.5 appears only at `medium` (Fable 5.2 `low` beats Opus `high`, and Fable `high` beats Opus `max`, each for less), and Fable 5.1 not at all (Fable 5.2 beats it at every effort). It is also why GPT-6 Luna is gone (GPT-6.1 Terra at `low` beats Luna at `high` and above), Haiku 4.5 too (Haiku 5.5 beats it for a fraction of the cost), Sonnet 5.5 (beaten at every effort but `high`, which sits in the gap below Opus 5.5 `medium` but gets no level), Opus 5.5 at `low` (Haiku 5.5 at `max` scores higher for under half the cost), GPT-6 Sol, GPT-6.1 Sol and GPT-6 Astra (GPT-6.2 Sol and Astra beat every rung they held), and thinking `off`. Points are from the [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) v5.0.1, cost per task at list price; the reasoning for each rung is in [`src/router/ladder.ts`](src/router/ladder.ts).
+**Model and effort are chosen together because they overlap.** A bigger model at low effort is often both smarter *and* cheaper than a smaller one at high effort, since the smaller model burns far more reasoning tokens to get there. Every pair above is on the Pareto frontier of capability against measured cost per task; everything off it is never routed to. That is why Fable 5.2 is gone (Opus 5.6 beats it at every effort: Opus `low` already outscores Fable `high` for about an eighth of the cost), Opus 5.5 and Sonnet 5.5 too (replaced by 5.6 at the same token prices), Haiku 5.5 appears only at `low` (Sonnet 5.6 `low` beats it from `high` up, and nearly matches the cost of `medium` for twice the score), GPT-6 Luna is absent (GPT-6.1 Terra at `low` beats Luna at `high` and above), and GPT-6.3 Astra replaces the deprecated GPT-6.2 Astra. A few frontier points get no level because a neighbour is a better buy, such as Sonnet 5.6 `high` (Opus 5.6 `low` scores 4.5 points more for 2 cents). Points are from the [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) v5.1.1, cost per task at list price; the reasoning for each rung is in [`src/router/ladder.ts`](src/router/ladder.ts).
 
 The ladders live in [`src/router/ladder.ts`](src/router/ladder.ts), with each rung's benchmark point alongside it. Each ladder strictly increases in both capability and cost, which is what "on the frontier" means.
 
 Every rung of a ladder is served by one provider — `anthropic` for Claude, `openai-codex` for GPT — and the auto model is listed under it, so it is available exactly when you are signed in there. The router dispatches to any authenticated rung of that provider regardless of your `enabledModels` scope — the scope controls what you cycle between, and scoping down to `anthropic/auto-claude` alone should still reach the models behind it. The same model served by another provider (Bedrock, OpenRouter, …) is never used.
 
-If a level's model is unavailable, the router uses another level's rung — cheaper levels first — and says so. A rung is always taken whole: a missing Fable 5.2 sends `complex` to Opus 5.5 at the `moderate` rung's `medium`, never Opus at `low`. If nothing on the ladder is available, the request fails with a message pointing at `/login anthropic` or `/login openai-codex`.
+If a level's model is unavailable, the router uses another level's rung — cheaper levels first — and says so. A rung is always taken whole: a missing Opus 5.6 sends `complex` to Sonnet 5.6 at the `moderate` rung's `medium`, never Sonnet at Opus's `low`. If nothing on the ladder is available, the request fails with a message pointing at `/login anthropic` or `/login openai-codex`.
 
 ### How model ids are matched
 
@@ -120,7 +120,7 @@ claude-haiku-4-5-20251001  ->  claude-haiku-4-5
 gpt-6-sol                  ->  gpt-6-sol        (gpt-6.1-sol stays gpt-6.1-sol)
 ```
 
-So `claude-opus-5-5` never matches a future `claude-opus-5-6`, and `gpt-6-sol` never matches `gpt-6.1-sol`: a new version is adopted by re-running the frontier analysis and bumping the ladder, not silently.
+So `claude-opus-5-6` never matches a future `claude-opus-5-7`, and `gpt-6-sol` never matches `gpt-6.1-sol`: a new version is adopted by re-running the frontier analysis and bumping the ladder, not silently.
 
 ## The auto models' thinking level
 
@@ -137,7 +137,7 @@ The thinking level you pick on an auto model (`/thinking`, `--thinking`, Shift+T
 It is clamped to the ends of the ladder. `off` and `max` are not offered. The routing record says when effort moved the route:
 
 ```
- [Auto (Claude)] Routed to Claude Fable 5.2 · low thinking (complex)
+ [Auto (Claude)] Routed to Claude Opus 5.6 · low thinking (complex)
  Why: Normal feature work across two files.
  (classified moderate; +1 for high effort → complex)
 ```
@@ -145,7 +145,7 @@ It is clamped to the ends of the ladder. `off` and `max` are not offered. The ro
 **It works mid-session.** The classified level is what gets stored, and the offset is re-applied on every user prompt. Turning effort up or down in a running session moves your *next prompt* along the ladder without a second classifier call (tool follow-ups in the current turn stay put), and a block says where it went:
 
 ```
- [Auto (Claude)] Effort xhigh: routed to Claude Opus 5.5 · medium thinking (moderate)
+ [Auto (Claude)] Effort xhigh: routed to Claude Sonnet 5.6 · medium thinking (moderate)
  (classified trivial; +2 for xhigh effort → moderate)
 ```
 
@@ -179,11 +179,11 @@ Switching to an auto model partway through a session classifies your next prompt
 
 ## When classification fails
 
-A classifier outage, timeout (10s), malformed reply or missing tool call never costs you your prompt. The request goes to the `moderate` rung (`claude-opus-5-5` · medium / `gpt-6.2-sol` · medium), a block says why, and **no route is stored**, so your next prompt tries again:
+A classifier outage, timeout (10s), malformed reply or missing tool call never costs you your prompt. The request goes to the `moderate` rung (`claude-sonnet-5-6` · medium / `gpt-6.2-sol` · medium), a block says why, and **no route is stored**, so your next prompt tries again:
 
 ```
  [Auto (Claude)] Route suggestion skipped — classifier timed out after 10000ms
- Using Claude Opus 5.5 · medium thinking
+ Using Claude Sonnet 5.6 · medium thinking
 ```
 
 If the classifier replies without calling its tool, the block includes the reply (up to 300 characters).

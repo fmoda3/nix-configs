@@ -105,7 +105,7 @@ export const runClassifier = async (
       {
         // Force the tool rather than offering it: an optional tool is another
         // thing the model may decline, which is the failure mode being fixed.
-        // Models that reject forcing (Opus 5.5) are offered it instead.
+        // Models that reject forcing (Sonnet 5.6, Opus 5.6) are offered it instead.
         ...classifierOptions({ ...model, api: String(model.api) }),
         // `temperature` and reasoning are deliberately not set (see
         // `classifierOptions`).
