@@ -7,23 +7,23 @@
 
 let
   # Define binary information for each platform
-  version = "271.4960.0";
+  version = "271.6135.0";
   sources = {
     "aarch64-darwin" = {
       url = "https://download.jetbrains.com/language-server/kotlin-server/${version}/kotlin-server-${version}-aarch64.sit";
-      sha256 = "sha256-B104P7VAHefFfnFZnqFBuD4kLxz3MoBna/dCztUWnH4=";
+      sha256 = "sha256-EikjAIhtnHlrf6ha6/nSCtSIF3d/XiNsKH8KO7CSy54=";
     };
     "x86_64-darwin" = {
       url = "https://download.jetbrains.com/language-server/kotlin-server/${version}/kotlin-server-${version}.sit";
-      sha256 = "sha256-6C3qhKBXWSUS5Ac7OWpIPbr5iEb+AH0n0KTdbYLoKhg=";
+      sha256 = "sha256-zOeDrA/Flzk8vlC1/JMr5EfOCEFvfhKKuWbVWzv5zF8=";
     };
     "x86_64-linux" = {
       url = "https://download.jetbrains.com/language-server/kotlin-server/${version}/kotlin-server-${version}.tar.gz";
-      sha256 = "sha256-l/exUPLl+pnvaDn5qmwdKmapq8zgSxptW6E3n57l668=";
+      sha256 = "sha256-4EB7WL2UYi2tbOuHUssUa5cP2qEu5uqNNNNqGx+f0I0=";
     };
     "aarch64-linux" = {
       url = "https://download.jetbrains.com/language-server/kotlin-server/${version}/kotlin-server-${version}-aarch64.tar.gz";
-      sha256 = "sha256-1lghsYIh4rzcxqSC0FZ6wXjD4wR9NJHy/q2fwj5Vu1Y=";
+      sha256 = "sha256-J1dT8WnEbFltCcquRIWAd7YlpX4WTd6lJzRBt/14M1M=";
     };
   };
 
