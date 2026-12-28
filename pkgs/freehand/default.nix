@@ -24,15 +24,15 @@ let
   });
 in
 python3Packages.buildPythonApplication (finalAttrs: {
-  pname = "freehand";
-  version = "0.1.6";
+  pname = "freehand-ai";
+  version = "0.2.1";
   pyproject = true;
 
   src = fetchFromGitHub {
     owner = "microsoft";
     repo = "FreeHand";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-bHKRg7i54s4xpOWMHIdHJSKW8hzW5cAtJ4647F1bAjs=";
+    hash = "sha256-n+oRhY0WNkGKYyriPGnq0i6Kh4jJxECVYbnAVgxsaRc=";
   };
 
   build-system = with python3Packages; [ setuptools ];
