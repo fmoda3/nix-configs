@@ -9,6 +9,7 @@ in
     ./atuin
     ./bat
     ./btop
+    ./chi
     ./claude-code
     ./codex
     ./delta

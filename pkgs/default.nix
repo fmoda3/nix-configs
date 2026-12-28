@@ -18,6 +18,14 @@ final: prev:
     starship = import ./catppuccin/starship { inherit (prev) lib; };
   };
   ccusage = prev.callPackage ./ccusage { };
+  chi = prev.callPackage ./chi { };
+  buildChiExtension = prev.callPackage ./buildChiExtension { };
+  chiExtensions = {
+    chi-orchestrate = final.callPackage ./chiExtensions/chi-orchestrate { };
+    chi-rex = final.callPackage ./chiExtensions/chi-rex { };
+    chi-status-dashboard = final.callPackage ./chiExtensions/chi-status-dashboard { };
+    chi-working-indicator = final.callPackage ./chiExtensions/chi-working-indicator { };
+  };
   claude-code = prev.callPackage ./claude-code { };
   codex = prev.callPackage ./codex { };
   freehand = prev.callPackage ./freehand { };
