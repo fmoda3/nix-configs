@@ -2,7 +2,6 @@ require("hover").setup({
 	init = function()
 		-- Require providers
 		require("hover.providers.lsp")
-		require("hover.providers.dap")
 		require("hover.providers.fold_preview")
 		require("hover.providers.diagnostic")
 		require("hover.providers.man")

@@ -21,6 +21,7 @@ final: prev:
   chi = prev.callPackage ./chi { };
   buildChiExtension = prev.callPackage ./buildChiExtension { };
   chiExtensions = {
+    chi-auto-router = final.callPackage ./chiExtensions/chi-auto-router { };
     chi-orchestrate = final.callPackage ./chiExtensions/chi-orchestrate { };
     chi-rex = final.callPackage ./chiExtensions/chi-rex { };
     chi-status-dashboard = final.callPackage ./chiExtensions/chi-status-dashboard { };
@@ -32,6 +33,28 @@ final: prev:
   homebridge = prev.callPackage ./homebridge { };
   homebridge-config-ui-x = prev.callPackage ./homebridge-config-ui-x { };
   kotlin-lsp = prev.callPackage ./kotlin-lsp { };
+  mcp-nixos =
+    if prev.stdenv.hostPlatform.isDarwin then
+      prev.mcp-nixos.override
+        {
+          python3Packages = prev.python3Packages.overrideScope (_: pythonPrev: {
+            anthropic = pythonPrev.anthropic.overridePythonAttrs (old: {
+              # The loopback connection times out in the Darwin build sandbox.
+              disabledTests = (old.disabledTests or [ ]) ++ [
+                "test_aiohttp_refused_connection_is_not_a_timeout"
+              ];
+            });
+            fastmcp = pythonPrev.fastmcp.overridePythonAttrs (old: {
+              # MCP 1.30 adds an optional issuer field to serialized client info.
+              postPatch = (old.postPatch or "") + ''
+                substituteInPlace tests/server/auth/test_oauth_proxy_storage.py \
+                  --replace-fail '"cimd_fetched_at": None,' $'"cimd_fetched_at": None,\n                "issuer": None,'
+              '';
+            });
+          });
+        }
+    else
+      prev.mcp-nixos;
   nix-cleanup = prev.callPackage ./nix-cleanup { };
   opencode = prev.callPackage ./opencode { };
   pi-coding-agent = prev.callPackage ./pi-coding-agent { };

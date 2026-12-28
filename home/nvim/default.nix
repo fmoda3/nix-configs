@@ -1,9 +1,7 @@
 { config, pkgs, lib, ... }:
 let
   cfg = config.my-home;
-  python-debug = pkgs.python3.withPackages (p: with p; [ debugpy ]);
-  nvimLib = import ./lib.nix { inherit pkgs; };
-  inherit (nvimLib) mkLuaPlugin mkLuaPluginWithVars;
+  inherit (import ./lib.nix) mkLuaPlugin;
 in
 {
   config = lib.mkIf cfg.useNeovim {
@@ -112,14 +110,6 @@ in
         # Fast navigation
         (mkLuaPlugin flash-nvim ./config/lua/flash-config.lua)
 
-        # Debug adapter protocol
-        (mkLuaPluginWithVars nvim-dap ./config/lua/dap-config.lua {
-          python_debug_home = "${python-debug}";
-        })
-        telescope-dap-nvim
-        nvim-dap-ui
-        nvim-dap-virtual-text
-
         # Code Action
         tiny-code-action-nvim
 
@@ -167,7 +157,6 @@ in
         statix
         # Python
         pyright
-        python-debug
         black
         # Typescript
         typescript-language-server

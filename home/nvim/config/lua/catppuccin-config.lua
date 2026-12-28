@@ -22,8 +22,6 @@ require("catppuccin").setup({
 	integrations = {
 		alpha = true,
 		blink_cmp = true,
-		dap = true,
-		dap_ui = true,
 		dropbar = true,
 		fidget = true,
 		flash = true,
