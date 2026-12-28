@@ -25,8 +25,8 @@ let
   #
   # Both values below are kept in sync with the package version by
   # passthru.updateScript — do not edit them by hand.
-  litellmPricingUrl = "https://raw.githubusercontent.com/BerriAI/litellm/92e8285a7e92fdfb300419b406d6c397b00ceebd/model_prices_and_context_window.json";
-  litellmPricingHash = "sha256-XFcnS4s4jmxelKIv0bYItSNjxfrr+RWmp8BfCc4FfVY=";
+  litellmPricingUrl = "https://raw.githubusercontent.com/BerriAI/litellm/ac2f4990faf0deb1fd4a5a3b9ec1920d68b470b5/model_prices_and_context_window.json";
+  litellmPricingHash = "sha256-Omm4QR99nN2R86CJCdZwdHaNjYaT6Fmq3b/kW1q97E4=";
   litellmPricing = fetchurl {
     url = litellmPricingUrl;
     hash = litellmPricingHash;
@@ -38,20 +38,20 @@ let
 in
 rustPlatform.buildRustPackage (finalAttrs: {
   pname = "ccusage";
-  version = "20.1.4";
+  version = "20.1.5";
 
   src = fetchFromGitHub {
     owner = "ccusage";
     repo = "ccusage";
     tag = "v${finalAttrs.version}";
-    hash = "sha256-ym74+S5/H1+yH7422Btoath1QqzKEWrcjgy/k3vb9XE=";
+    hash = "sha256-hQWW4Tn42VfUH5zQWTWKlgXkthKeljOjXaONDEWAdlc=";
   };
 
   # The Cargo workspace lives in rust/, not at the repo root.
   cargoRoot = "rust";
   buildAndTestSubdir = "rust";
 
-  cargoHash = "sha256-V+cwAMkh0QBNXI9xMZ8xljW7mpxFdtw6ksEg2Fb7BtY=";
+  cargoHash = "sha256-azwUpS2VMNMHSl0nULH08rrcdu0HhKHlNydrcNWtHNo=";
 
   __structuredAttrs = true;
 
