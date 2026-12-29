@@ -1,12 +1,19 @@
-defmodule Chi.Ext.ChiWorkingIndicator do
-  @moduledoc "Pi's shimmering working indicator, ported to Chi's native spinner."
-  @behaviour Chi.Extension
+defmodule Chi.Ext.ChiWorkingIndicator.TUI do
+  @moduledoc "Pi's shimmering working indicator: a spinner and a verb in the color of the thinking level."
 
-  alias Chi.Extension.{API, Context, Event, UI}
-  alias Chi.TUI.Core.Theme
+  use Chi.TUI.Extension, api: "1.0"
 
   @spinner ~w(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
   @interval_ms 90
+  @colors %{
+    off: :thinking_off,
+    minimal: :thinking_minimal,
+    low: :thinking_low,
+    medium: :thinking_medium,
+    high: :thinking_high,
+    xhigh: :thinking_xhigh,
+    max: :thinking_max
+  }
 
   # Same verb bank as pi-working-indicator's verbs.ts.
   @verbs ~w(
@@ -36,79 +43,47 @@ defmodule Chi.Ext.ChiWorkingIndicator do
     Whisking Wibbling Working Wrangling Zesting Zigzagging
   )
 
-  @impl Chi.Extension
-  def init(api) do
-    API.on(api, :session_start, &pick_word/3)
-    API.on(api, :agent_start, &pick_word/3)
-    API.on(api, :thinking_level_select, &recolor/3)
-    {:ok, nil}
-  end
+  @impl Chi.TUI.Extension
+  def init(_ctx), do: {:ok, word(), [look(&working/2), on(:agent_start, &next_word/3)]}
 
-  defp pick_word(_, %{mode: :interactive, has_ui: true} = ctx, _state) do
-    word = Enum.random(@verbs) <> "..."
-    apply_indicator(ctx, word, Context.thinking_level(ctx))
-    {:noreply, word}
-  end
+  @doc false
+  def next_word(_event, _ctx, _word), do: {:noreply, word()}
 
-  defp pick_word(_, _ctx, state), do: {:noreply, state}
+  defp word, do: Enum.random(@verbs) <> "..."
 
-  defp recolor(
-         %Event.ThinkingLevelSelect{level: level},
-         %{mode: :interactive, has_ui: true} = ctx,
-         word
-       )
-       when is_binary(word) do
-    apply_indicator(ctx, word, level)
-    {:noreply, word}
-  end
-
-  defp recolor(_event, _ctx, state), do: {:noreply, state}
-
-  defp apply_indicator(ctx, word, level) do
-    base = Theme.fg_ansi(UI.theme(ctx), Theme.thinking_token(level))
-    UI.set_working_indicator(ctx, indicator(word, base))
-    # The custom frame already includes the message.
-    UI.set_working_message(ctx, "\u200B")
+  @doc false
+  def working(%{state: word, theme: theme, session: session}, _width) do
+    # What the theme puts around a text: a color, and "faint" for some.
+    [open, close] = theme |> Theme.fg(@colors[session.thinking_level], "|") |> String.split("|")
+    # The frames have the word already.
+    [frames: frames(word, open, close), interval_ms: @interval_ms, text: ""]
   end
 
   @doc false
-  def indicator(word, base) do
+  def frames(word, open, close) do
     spinner = List.to_tuple(@spinner)
     count = tuple_size(spinner)
-    tones = tones(base)
+    tones = tones(open)
     letters = String.graphemes(word)
-    positions = max(1, Enum.count(letters, &(String.trim(&1) != "")))
-    phases = if tuple_size(tones) == 1, do: 1, else: positions
-    frame_count = div(count * phases, Integer.gcd(count, phases))
+    phases = if tuple_size(tones) == 1, do: 1, else: length(letters)
 
-    frames =
-      for frame <- 0..(frame_count - 1) do
-        paint(elem(spinner, rem(frame, count)), base) <>
-          " " <> shimmer(letters, rem(frame, phases), tones)
-      end
-
-    [frames: frames, interval_ms: @interval_ms]
+    for frame <- 0..(div(count * phases, Integer.gcd(count, phases)) - 1) do
+      sign = open <> elem(spinner, rem(frame, count)) <> close
+      IO.iodata_to_binary([sign, " " | shimmer(letters, rem(frame, phases), tones, close)])
+    end
   end
 
-  defp shimmer(letters, phase, tones) do
+  defp shimmer(letters, phase, tones, close) do
     last = tuple_size(tones) - 1
 
-    {parts, _} =
-      Enum.map_reduce(letters, 0, fn letter, column ->
-        if String.trim(letter) == "" do
-          {letter, column}
-        else
-          tone = elem(tones, max(0, last - abs(column - phase)))
-          {paint(letter, tone), column + 1}
-        end
-      end)
-
-    IO.iodata_to_binary(parts)
+    for {letter, column} <- Enum.with_index(letters),
+        do: [elem(tones, max(0, last - abs(column - phase))), letter, close]
   end
 
-  defp tones(base) do
-    case Regex.run(~r/\A\e\[38;2;(\d+);(\d+);(\d+)m(.*)\z/, base) do
-      [_, r, g, b, suffix] ->
+  # The color and three lighter ones; only the color when it is one of the terminal's own.
+  defp tones(open) do
+    case Regex.run(~r/\A\e\[38;2;(\d+);(\d+);(\d+)m(.*)\z/, open) do
+      [_all, r, g, b, faint] ->
         channels = Enum.map([r, g, b], &String.to_integer/1)
 
         lighter =
@@ -116,20 +91,13 @@ defmodule Chi.Ext.ChiWorkingIndicator do
             rgb =
               Enum.map_join(channels, ";", &Integer.to_string(round(&1 + (255 - &1) * amount)))
 
-            "\e[38;2;#{rgb}m" <> suffix
+            "\e[38;2;#{rgb}m" <> faint
           end
 
-        List.to_tuple([base | lighter])
+        List.to_tuple([open | lighter])
 
       nil ->
-        {base}
+        {open}
     end
-  end
-
-  defp paint(text, ""), do: text
-
-  defp paint(text, color) do
-    reset = if String.ends_with?(color, "\e[2m"), do: "\e[22;39m", else: "\e[39m"
-    color <> text <> reset
   end
 end

@@ -5,10 +5,11 @@
 
 buildChiExtension {
   pname = "chi-rex";
-  version = "0.1.0";
+  version = "1.0.0";
   src = ./extension;
   entryPoint = "chi-rex.ex";
 
+  # The default of the setting `session_naming`.
   postInstall = ''
     substituteInPlace "$out/chi-rex.ex" \
       --replace-fail @sessionNaming@ ${lib.boolToString sessionNaming}

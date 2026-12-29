@@ -6,9 +6,9 @@ let
   # Private repo: fetched at eval time over SSH, with the evaluating user's key.
   src = fetchGit {
     url = "ssh://git@github.com/fmoda3/chi.git";
-    rev = "f66b9a7ed213a3d4bdf79cff10474afde1a9bf94";
+    rev = "fb3959c66e1bfcd7f62549f29f3fac5582037bbf";
     ref = "main";
-    narHash = "sha256-FPuiDb7ApQXDpfHdlDcYN8lln5LqGciZ+hfzJSlA6D0=";
+    narHash = "sha256-x5n/OQO0L77xkBXEItfSdcPbdMgczipujE+xlxPB1po=";
   };
 
   # Keep the toolchain in sync with upstream's flake.nix.

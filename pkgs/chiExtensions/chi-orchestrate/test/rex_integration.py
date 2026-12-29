@@ -1,4 +1,6 @@
-"""Run with python3 .../rex_integration.py [/path/to/chi]; uses temporary Git and fake Rex."""
+"""Run with python3 .../rex_integration.py [/path/to/chi]; uses temporary Git and fake Rex.
+
+chi gets an environment of its own (no keys, a temporary HOME), and the faux model."""
 import fcntl
 import json
 import os
@@ -95,10 +97,11 @@ def close_pty(pid, fd):
 def worker_session(chi, argv, worktree, agent, env):
     pid, fd = pty.fork()
     if pid == 0:
+        os.environ.clear()
         os.environ.update(env, REX_BLOCK="worker-pane")
         os.chdir(worktree)
         launch = argv[argv.index("--") + 2:]
-        os.execv(chi, [chi, "--agent-dir", str(agent), "--offline", "--no-approve", "--no-extensions", *launch])
+        os.execv(chi, [chi, "--agent-dir", str(agent), "--offline", "--no-approve", "--no-extensions", "--provider", "faux", "--model", "faux-1", *launch])
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 140, 0, 0))
     try:
         assert b"faux-1" in read_pty(fd, 4, b"faux-1")
@@ -130,10 +133,13 @@ def test(chi, root):
     rex.write_text(FAKE)
     rex.chmod(0o755)
     log = root / "rex.log"
-    env = dict(PATH=f"{bin_dir}:{os.environ['PATH']}", TERM="xterm-256color", REX_BLOCK="main-pane",
+    home = root / "home"
+    home.mkdir()
+    env = dict(HOME=str(home), CHI_CODING_AGENT_DIR=str(agent), LANG="en_US.UTF-8", PATH=f"{bin_dir}:{os.environ['PATH']}", TERM="xterm-256color", REX_BLOCK="main-pane",
                REX_RECORD=str(log), CHI_TEST_FAUX="1", CHI_ORCHESTRATE_ROOT=str(root / "worktrees"))
     pid, fd = pty.fork()
     if pid == 0:
+        os.environ.clear()
         os.environ.update(env)
         os.chdir(repo)
         os.execv(chi, [chi, "--agent-dir", str(agent), "--no-session", "--offline", "--no-approve", "--no-extensions",
