@@ -4,15 +4,15 @@
 
 buildPiExtension {
   pname = "pi-web-access";
-  version = "2026-12-21";
+  version = "2026-12-31";
 
   src = fetchFromGitHub {
     owner = "nicobailon";
     repo = "pi-web-access";
-    rev = "6c61f34733305c11d36a37fd0201cd5f11222060";
-    sha256 = "sha256-OXdRaHRXu6lvlChcZuQME2xvTSpBLkZcMrghMmzoCI0=";
+    rev = "2da3371ac8f83ac2f530263ba148968ed3a7207b";
+    sha256 = "sha256-FI9gsKORd9AlN/7aKbkxnlYDIoyTUl9jYUtFIXxRYuE=";
   };
 
   npmDepsFetcherVersion = 2;
-  npmDepsHash = "sha256-b6AisCo5IUUHa7DgxAoSdgJpaVYvCr3pApccpu9G1zc=";
+  npmDepsHash = "sha256-lQKkW0Um3zmZBKwP796WBgKAN5A8GIpMmuZRursm9wQ=";
 }
