@@ -4,6 +4,7 @@
   ];
 
   my-home = {
+    includeAI = true;
     includeFonts = true;
     useNeovim = true;
   };
