@@ -1,7 +1,10 @@
 {
   imports = [
     ../../home
+    "${import ../../pkgs/chi/src.nix}/nix/home-manager.nix"
   ];
+
+  services.chi-node.enable = true;
 
   my-home = {
     includeAI = true;

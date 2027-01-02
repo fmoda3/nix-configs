@@ -39,6 +39,8 @@
 
   age.secrets.homelab_tailscale_key.file = ../../secrets/homelab_tailscale_key.age;
 
+  users.users.fmoda3.linger = true;
+
   my-linux = {
     enableNixOptimise = true;
     ddclient.enable = true;
