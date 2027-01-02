@@ -4,16 +4,16 @@
 
 buildPiExtension {
   pname = "pi-subagents";
-  version = "2026-12-21";
+  version = "2027-01-01";
 
   src = fetchFromGitHub {
     owner = "nicobailon";
     repo = "pi-subagents";
-    rev = "5d9cde8aec8f0ab44a4716f9b0ee2d4c9af2ffb0";
-    sha256 = "sha256-1h+xevETS0Y8nYGtQIysZRs3AtcZd6a5YTZURcTMuLo=";
+    rev = "d165777918171a4977a5ca83f628f16f4c64ed73";
+    sha256 = "sha256-y6tPqpSHeFIMUX1oSOIoDfqVgJsv3UNZr7dSrb/MmMc=";
   };
 
-  npmDepsHash = "sha256-2AYwgVIxZsdepjhjYa1k+B+MShkohgt2fMDRpcRmqtk=";
+  npmDepsHash = "sha256-0Z2WsOHCTa8W1Gg9xDmtvv6cGyKsY9FUVmfBlWFf7DM=";
   npmFlags = [ "--omit=dev" ];
 
   prunePaths = [ ".github" ];
