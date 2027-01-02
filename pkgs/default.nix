@@ -34,27 +34,24 @@ final: prev:
   homebridge-config-ui-x = prev.callPackage ./homebridge-config-ui-x { };
   kotlin-lsp = prev.callPackage ./kotlin-lsp { };
   mcp-nixos =
-    if prev.stdenv.hostPlatform.isDarwin then
-      prev.mcp-nixos.override
-        {
-          python3Packages = prev.python3Packages.overrideScope (_: pythonPrev: {
-            anthropic = pythonPrev.anthropic.overridePythonAttrs (old: {
-              # The loopback connection times out in the Darwin build sandbox.
-              disabledTests = (old.disabledTests or [ ]) ++ [
-                "test_aiohttp_refused_connection_is_not_a_timeout"
-              ];
-            });
-            fastmcp = pythonPrev.fastmcp.overridePythonAttrs (old: {
-              # MCP 1.30 adds an optional issuer field to serialized client info.
-              postPatch = (old.postPatch or "") + ''
-                substituteInPlace tests/server/auth/test_oauth_proxy_storage.py \
-                  --replace-fail '"cimd_fetched_at": None,' $'"cimd_fetched_at": None,\n                "issuer": None,'
-              '';
-            });
+    prev.mcp-nixos.override
+      {
+        python3Packages = prev.python3Packages.overrideScope (_: pythonPrev: {
+          anthropic = pythonPrev.anthropic.overridePythonAttrs (old: {
+            # The loopback connection times out in the Darwin build sandbox.
+            disabledTests = (old.disabledTests or [ ]) ++ [
+              "test_aiohttp_refused_connection_is_not_a_timeout"
+            ];
           });
-        }
-    else
-      prev.mcp-nixos;
+          fastmcp = pythonPrev.fastmcp.overridePythonAttrs (old: {
+            # MCP 1.30 adds an optional issuer field to serialized client info.
+            postPatch = (old.postPatch or "") + ''
+              substituteInPlace tests/server/auth/test_oauth_proxy_storage.py \
+                --replace-fail '"cimd_fetched_at": None,' $'"cimd_fetched_at": None,\n                "issuer": None,'
+            '';
+          });
+        });
+      };
   nix-cleanup = prev.callPackage ./nix-cleanup { };
   opencode = prev.callPackage ./opencode { };
   pi-coding-agent = prev.callPackage ./pi-coding-agent { };
