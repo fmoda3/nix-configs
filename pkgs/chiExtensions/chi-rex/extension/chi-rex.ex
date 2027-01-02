@@ -2,15 +2,18 @@ defmodule Chi.Ext.ChiRex do
   @moduledoc """
   Rex session context, pane labels, and visible command runners.
 
-  All of it begins when a terminal says in which pane it is (`chi-rex.tui.ex`): outside of Rex, and without the terminal UI, there are no tools and no commands. Commands and tools work in the pane of the terminal that has asked.
+  All of it begins when a terminal says in which pane it is (`chi-rex.tui.ex`): outside of Rex, and without the terminal UI, there are no tools and no commands. Commands and tools work in the pane of the terminal that has asked; when that is not in Rex, in the pane that came last of those still there.
+
+  Terminals come and go while the session goes on. What has begun then stays, so that the model's tools and its system prompt are the same as before (another list costs the provider's prompt cache): without a terminal in Rex the tools say so.
   """
 
   use Chi.Extension, api: "1.0"
 
-  alias Chi.Job
+  alias Chi.{Job, Session}
 
   # (what Nix has put here)
   @session_naming "@sessionNaming@" != "false"
+  @no_window "No Rex window is attached to this session now."
   @directions ~w(below right left above)
   @diff ~S(if jj root >/dev/null 2>&1; then exec jj --no-pager diff "$@"; else exec git --no-pager diff "$@"; fi)
   @runner ~S"""
@@ -39,14 +42,16 @@ defmodule Chi.Ext.ChiRex do
     ]
   end
 
-  # `panes`: of the terminals, by their id; `pane`: the last one, for a run that no terminal has begun.
+  # `said`: `{terminal, pane}`, as each terminal has said it, the last one first. Those that have left stay in it: who is there is
+  # asked when it matters (`here/2`), so it does not matter whether a terminal's word or the news of it comes first.
+  # `labels`: the labels that this session has given to panes; "" until that one is cleared.
   # `context`: what Rex says to the model. `model_name`: the name that the model has given.
-  # `runs`: commands of the model; `watched`: those whose end is reported.
+  # `runs`: commands of the model, each in a pane of its own, which stays when the terminal that has begun it leaves; `watched`: those whose end is reported.
   @impl Chi.Extension
   def init(_ctx) do
     state = %{
-      panes: %{},
-      pane: nil,
+      said: [],
+      labels: %{},
       context: nil,
       model_name: nil,
       runs: %{},
@@ -57,7 +62,8 @@ defmodule Chi.Ext.ChiRex do
     {:ok, state,
      [
        transform(:before_agent_start, &sections/3),
-       on(:session_info_changed, &renamed/3)
+       on(:session_info_changed, &look_again/3),
+       on(:clients_change, &look_again/3)
      ]}
   end
 
@@ -66,16 +72,22 @@ defmodule Chi.Ext.ChiRex do
   # The user's first message waits for the answer, and so for what Rex says.
   @impl Chi.Extension
   def handle_request(%{"pane" => pane}, ctx, state) do
-    offers = if state.panes == %{}, do: tools() ++ commands(), else: []
-    name = readable_name(ctx.session.name)
-    state = %{state | panes: Map.put(state.panes, ctx.client.id, pane), pane: pane}
-
-    {:reply, {:job, &ask_context(&1, pane)}, state,
-     offers ++ if(name != "", do: label(state, name), else: [])}
+    offers = if state.said == [], do: tools() ++ commands(), else: []
+    answer = if state.context, do: :ok, else: {:job, &ask_context(&1, pane)}
+    said = [{ctx.client.id, pane} | List.keydelete(state.said, ctx.client.id, 0)]
+    {state, labels} = label(ctx, %{state | said: said})
+    {:reply, answer, state, offers ++ labels}
   end
 
+  # (the first text stays: a change of the system prompt costs the prompt cache)
   def handle_request({:context, text}, _ctx, state),
-    do: {:reply, :ok, %{state | context: if(text != "", do: text)}}
+    do: {:reply, :ok, %{state | context: state.context || if(text != "", do: text)}}
+
+  # (a terminal may have come into the pane meanwhile)
+  def handle_request({:cleared, pane}, _ctx, state) do
+    labels = if state.labels[pane] == "", do: Map.delete(state.labels, pane), else: state.labels
+    {:reply, :ok, %{state | labels: labels}}
+  end
 
   # -- the model's tools ask ----------------------------------------------------------
 
@@ -96,9 +108,9 @@ defmodule Chi.Ext.ChiRex do
     end
   end
 
-  def handle_request({:add, block, pane, command}, _ctx, state) do
+  def handle_request({:add, pane, command}, _ctx, state) do
     id = "run-#{state.next}"
-    run = %{id: id, pane: pane, command: command, block: block}
+    run = %{id: id, pane: pane, command: command}
     {:reply, run, %{state | next: state.next + 1, runs: Map.put(state.runs, id, run)}}
   end
 
@@ -113,8 +125,7 @@ defmodule Chi.Ext.ChiRex do
     if run.id in state.watched,
       do: {:reply, :ok, state},
       else:
-        {:reply, :ok, %{state | watched: MapSet.put(state.watched, run.id)},
-         [job(&watch(&1, run))]}
+        {:reply, :ok, %{state | watched: MapSet.put(state.watched, run.id)}, [job(&watch(&1, run))]}
   end
 
   def handle_request({:unwatch, run}, _ctx, state),
@@ -162,8 +173,10 @@ defmodule Chi.Ext.ChiRex do
   # -- labels of the panes --------------------------------------------------------------
 
   @doc false
-  def renamed(%{name: name}, _ctx, state),
-    do: {:noreply, state, label(state, readable_name(name))}
+  def look_again(_event, ctx, state) do
+    {state, labels} = label(ctx, state)
+    {:noreply, state, labels}
+  end
 
   def readable_name(name) do
     name = String.trim(name || "")
@@ -173,23 +186,50 @@ defmodule Chi.Ext.ChiRex do
       else: String.slice(name, 0, 128)
   end
 
-  # (with a key, so that the last name stays)
-  defp label(state, name), do: [job(&set_labels(&1, state.panes, name), key: "label")]
+  # The panes of the terminals that are there have the session's name, those they have left and had it from here have none.
+  defp label(ctx, state) do
+    name = readable_name(ctx.session.name)
 
-  defp set_labels(job, panes, name) do
-    for pane <- panes |> Map.values() |> Enum.uniq() do
-      data = JSON.encode!(%{block_id: pane, label: name})
-      rex(job, ["api", "call", "-s", pane, "session.set_block_label", data], 5000)
+    named =
+      if name == "", do: %{}, else: Map.new(here(ctx, state), fn {_id, pane} -> {pane, name} end)
+
+    labels = state.labels |> Map.new(fn {pane, _label} -> {pane, ""} end) |> Map.merge(named)
+
+    changed =
+      for {pane, label} <- labels, state.labels[pane] != label, do: label_pane(ctx, pane, label)
+
+    {%{state | labels: labels}, changed}
+  end
+
+  # (with a key, so that the last one stays)
+  defp label_pane(ctx, pane, label),
+    do: job(&set_block_label(&1, ctx.session.id, pane, label), key: "label " <> pane)
+
+  # A terminal that goes to another session of this chi leaves one and comes to the other in the same pane, at the same time. Rex
+  # does not say whose label it is, so all sessions here know who has given it last (hence not in the state): only that one clears it.
+  defp set_block_label(job, session, pane, label) do
+    owner = {:chi_rex_label, pane}
+    data = JSON.encode!(%{block_id: pane, label: label})
+
+    in_turn = fn ->
+      if label != "", do: :persistent_term.put(owner, session)
+
+      if :persistent_term.get(owner, session) == session,
+        do: rex(job, ["api", "call", "-s", pane, "session.set_block_label", data], 5000)
     end
 
+    :global.trans({owner, self()}, in_turn, [node()])
+    if label == "", do: Job.call(job, {:cleared, pane})
     []
   end
 
+  # (the jobs were stopped, also one that was clearing the label of a pane just left)
   @impl Chi.Extension
-  def terminate(:end, ctx, state),
-    do: if(readable_name(ctx.session.name) != "", do: label(state, ""), else: [])
-
-  def terminate(_reload, _ctx, _state), do: []
+  def terminate(reason, ctx, state) do
+    for {pane, label} <- state.labels,
+        reason == :end or label == "",
+        do: label_pane(ctx, pane, "")
+  end
 
   # -- commands -------------------------------------------------------------------------
 
@@ -208,19 +248,21 @@ defmodule Chi.Ext.ChiRex do
 
   @doc false
   def diff(args, ctx, state) do
-    pane = pane(ctx, state)
-
-    argv =
-      ["window", "new", "-s", pane, "Diff", "-c", ctx.cwd, "--keep-open", "--json", "--"] ++
-        ["sh", "-c", @diff, "sh" | String.split(args)]
-
-    {:reply, {:job, &run_command(&1, argv)}, state}
+    in_pane(ctx, state, fn pane ->
+      {:ok,
+       ["window", "new", "-s", pane, "Diff", "-c", ctx.cwd, "--keep-open", "--json", "--"] ++
+         ["sh", "-c", @diff, "sh" | String.split(args)]}
+    end)
   end
 
   @doc false
-  def shell(args, ctx, state) do
-    case shell_args(pane(ctx, state), ctx.cwd, args) do
-      {:ok, argv} -> {:reply, {:job, &run_command(&1, argv)}, state}
+  def shell(args, ctx, state), do: in_pane(ctx, state, &shell_args(&1, ctx.cwd, args))
+
+  defp in_pane(ctx, state, argv) do
+    with pane when pane != nil <- pane(ctx, state), {:ok, argv} <- argv.(pane) do
+      {:reply, {:job, &run_command(&1, argv)}, state}
+    else
+      nil -> {:noreply, state, [notify(@no_window, level: :warning)]}
       {:error, message} -> {:noreply, state, [notify(message, level: :warning)]}
     end
   end
@@ -243,8 +285,18 @@ defmodule Chi.Ext.ChiRex do
     end
   end
 
-  # Of the terminal that has asked.
-  defp pane(ctx, state), do: Map.get(state.panes, ctx.client && ctx.client.id, state.pane)
+  # Of the terminal that has asked, else the last one that has come of those still there; `nil`: there is none.
+  defp pane(ctx, state) do
+    here = here(ctx, state)
+
+    with {_id, pane} <- List.keyfind(here, ctx.client && ctx.client.id, 0, List.first(here)),
+         do: pane
+  end
+
+  defp here(ctx, state) do
+    there = for client <- Session.clients(ctx), do: client.id
+    Enum.filter(state.said, fn {id, _pane} -> id in there end)
+  end
 
   # -- tools ------------------------------------------------------------------------------
 
@@ -297,9 +349,15 @@ defmodule Chi.Ext.ChiRex do
 
   @doc false
   def run_in_pane(args, job) do
-    {block, runs} = Job.call(job, :runs)
+    case Job.call(job, :runs) do
+      {nil, _runs} -> {:error, @no_window}
+      {block, runs} -> run_beside(block, runs, args, job)
+    end
+  end
+
+  defp run_beside(block, runs, args, job) do
     for {_id, run} <- runs, is_integer(exit_status(job, run)), do: forget(job, run)
-    columns = block_json(job, block, block, "size")["columns"]
+    columns = block_json(job, block, "size")["columns"]
     direction = if is_integer(columns) and columns >= 160, do: "right", else: "below"
 
     argv =
@@ -319,7 +377,7 @@ defmodule Chi.Ext.ChiRex do
 
     with {:ok, response} <- split(job, argv),
          %{"block_ids" => [pane | _]} when is_binary(pane) <- decode(response) do
-      run = Job.call(job, {:add, block, pane, args["command"]})
+      run = Job.call(job, {:add, pane, args["command"]})
 
       Job.on_abort(job, fn job ->
         interrupt(job, run)
@@ -410,15 +468,15 @@ defmodule Chi.Ext.ChiRex do
   end
 
   defp interrupt(job, run),
-    do: rex(job, ["send-key", "-s", run.block, "-b", run.pane, "ctrl+c"])
+    do: rex(job, ["send-key", "-s", run.pane, "-b", run.pane, "ctrl+c"])
 
   defp forget(job, run) do
-    with {:ok, _} <- rex(job, ["block", "close", "-s", run.block, run.pane]),
+    with {:ok, _} <- rex(job, ["block", "close", "-s", run.pane, run.pane]),
          do: Job.call(job, {:forget, run.id})
   end
 
   defp wait_for(job, run, seconds) do
-    argv = ["wait", "-s", run.block, run.pane, "--for", "#{seconds}s", "--json"]
+    argv = ["wait", "-s", run.pane, run.pane, "--for", "#{seconds}s", "--json"]
     options = [timeout_ms: (seconds + 3) * 1000, max_bytes: 128 * 1024]
 
     code =
@@ -437,10 +495,10 @@ defmodule Chi.Ext.ChiRex do
   def exit_code(_), do: nil
 
   defp exit_status(job, run),
-    do: exit_code(block_json(job, run.block, run.pane, "process")["last_exit"])
+    do: exit_code(block_json(job, run.pane, "process")["last_exit"])
 
-  defp block_json(job, block, pane, method) do
-    case rex(job, ["block", "call", "-s", block, "-b", pane, method]) do
+  defp block_json(job, pane, method) do
+    case rex(job, ["block", "call", "-s", pane, "-b", pane, method]) do
       {:ok, output} -> decode(output)
       _ -> %{}
     end
@@ -456,7 +514,7 @@ defmodule Chi.Ext.ChiRex do
   end
 
   defp capture(job, run) do
-    case rex(job, ["capture", "-s", run.block, "-b", run.pane, "--trim", "--unwrap"], 15_000) do
+    case rex(job, ["capture", "-s", run.pane, "-b", run.pane, "--trim", "--unwrap"], 15_000) do
       {:ok, output} -> tail(output, 400)
       {:error, error} -> "(Couldn't capture pane: #{error})"
     end

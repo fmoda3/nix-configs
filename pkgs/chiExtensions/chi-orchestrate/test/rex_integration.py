@@ -1,19 +1,16 @@
 """Run with python3 .../rex_integration.py [/path/to/chi]; uses temporary Git and fake Rex.
 
-chi gets an environment of its own (no keys, a temporary HOME), and the faux model."""
-import fcntl
+chi gets an environment of its own (no keys, a temporary HOME), and the faux model.
+Its terminals are those of `chi_pty`, chi's own helper, which closes a terminal only after the program on it has ended: on macOS the other order can hang the whole computer."""
 import json
 import os
 from pathlib import Path
-import pty
 import re
 import select
-import signal
 import struct
 import subprocess
 import sys
 import tempfile
-import termios
 import time
 
 HERE = Path(__file__).resolve().parent.parent
@@ -41,22 +38,64 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", repo, *args], text=True).strip()
 
 
+class Terminal:
+    """A program on a pseudo-terminal of 140 columns and 45 rows. Messages have four bytes of length: `i` types, `o` is output, `x` the end."""
+
+    def __init__(self, helper, argv, cwd, env):
+        self.helper = subprocess.Popen([helper, "140", "45", *argv], cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
+        self.pending = b""
+        self.ended = False
+
+    def write(self, data):
+        message = b"i" + data
+        self.helper.stdin.write(struct.pack(">I", len(message)) + message)
+
+    def output(self):
+        """What is complete of what has come."""
+        out = b""
+        while len(self.pending) >= 4:
+            size = struct.unpack(">I", self.pending[:4])[0]
+            if len(self.pending) < 4 + size:
+                break
+            message, self.pending = self.pending[4:4 + size], self.pending[4 + size:]
+            if message[:1] == b"o":
+                out += message[1:]
+            self.ended = self.ended or message[:1] == b"x"
+        return out
+
+    def read(self, seconds):
+        """`None`: the program has ended, and all it wrote was read."""
+        if self.ended:
+            return None
+        if select.select([self.helper.stdout], [], [], seconds)[0]:
+            data = os.read(self.helper.stdout.fileno(), 65536)
+            self.pending += data
+            self.ended = data == b""
+        return self.output()
+
+    def close(self):
+        """Its input ends: the helper ends the program if it still runs, then closes the terminal. It is never killed itself."""
+        self.helper.stdin.close()
+        while os.read(self.helper.stdout.fileno(), 65536):
+            pass
+        self.helper.wait()
+
+
 def read_pty(fd, seconds, target=None):
     end = time.monotonic() + seconds
     data = b""
     while time.monotonic() < end:
-        if select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
-            try:
-                data += os.read(fd, 65536)
-            except OSError:
-                break
+        more = fd.read(max(0, end - time.monotonic()))
+        if more is None:
+            break
+        data += more
         if target and target in ANSI.sub(b"", data):
             break
     return ANSI.sub(b"", data)
 
 
 def enter(fd, text, target=None, timeout=1):
-    os.write(fd, text.encode() + b"\r")
+    fd.write(text.encode() + b"\r")
     out = read_pty(fd, timeout, target)
     if target:
         assert target in out, out[-2500:].decode(errors="replace")
@@ -80,29 +119,21 @@ def script_tool(fd, tool, args):
     script = [{"content": [{"type": "toolCall", "id": "call-fixture", "name": tool, "arguments": args}], "stopReason": "toolUse"},
               {"content": [{"type": "text", "text": "faux run finished"}]}]
     enter(fd, "/fx-faux " + json.dumps(script), timeout=0.35)
-    os.write(fd, b"Run the fixture tool\r")
+    fd.write(b"Run the fixture tool\r")
 
 
-def close_pty(pid, fd):
-    os.close(fd)
-    child, _ = os.waitpid(pid, os.WNOHANG)
-    if not child:
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        os.waitpid(pid, 0)
+def pty_helper(chi):
+    found = list(Path(chi).resolve().parent.parent.glob("lib/chi_tui-*/priv/chi_pty"))
+    assert found, f"no chi_pty beside {chi}"
+    return str(found[0])
 
 
 def worker_session(chi, argv, worktree, agent, env):
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.environ.clear()
-        os.environ.update(env, REX_BLOCK="worker-pane")
-        os.chdir(worktree)
-        launch = argv[argv.index("--") + 2:]
-        os.execv(chi, [chi, "--agent-dir", str(agent), "--offline", "--no-approve", "--no-extensions", "--provider", "faux", "--model", "faux-1", *launch])
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 140, 0, 0))
+    command = argv[argv.index("--") + 1:]
+    # (the user's settings may put sessions into the background; a worker ends with its tab)
+    assert command[:3] == ["env", "CHI_BACKGROUND=0", "chi"], command
+    launch = [chi, "--agent-dir", str(agent), "--offline", "--no-approve", "--no-extensions", "--provider", "faux", "--model", "faux-1", *command[3:]]
+    fd = Terminal(pty_helper(chi), [*command[:2], *launch], worktree, dict(env, REX_BLOCK="worker-pane"))
     try:
         assert b"faux-1" in read_pty(fd, 4, b"faux-1")
         enter(fd, '/fx-faux [{"content":[{"type":"text","text":"Fixture worker reply"}]}]', timeout=0.25)
@@ -117,7 +148,7 @@ def worker_session(chi, argv, worktree, agent, env):
             raise AssertionError("worker did not persist its reply")
         enter(fd, "/quit", timeout=0.5)
     finally:
-        close_pty(pid, fd)
+        fd.close()
 
 
 def test(chi, root):
@@ -137,14 +168,8 @@ def test(chi, root):
     home.mkdir()
     env = dict(HOME=str(home), CHI_CODING_AGENT_DIR=str(agent), LANG="en_US.UTF-8", PATH=f"{bin_dir}:{os.environ['PATH']}", TERM="xterm-256color", REX_BLOCK="main-pane",
                REX_RECORD=str(log), CHI_TEST_FAUX="1", CHI_ORCHESTRATE_ROOT=str(root / "worktrees"))
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.environ.clear()
-        os.environ.update(env)
-        os.chdir(repo)
-        os.execv(chi, [chi, "--agent-dir", str(agent), "--no-session", "--offline", "--no-approve", "--no-extensions",
-                       "--provider", "faux", "--model", "faux-1", "-e", str(REX), "-e", str(ORCHESTRATE)])
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 45, 140, 0, 0))
+    fd = Terminal(pty_helper(chi), [chi, "--agent-dir", str(agent), "--no-session", "--offline", "--no-approve", "--no-extensions",
+                                    "--provider", "faux", "--model", "faux-1", "-e", str(REX), "-e", str(ORCHESTRATE)], repo, env)
     try:
         assert b"faux-1" in read_pty(fd, 4, b"faux-1")
         wait_log(log, lambda a: a[:2] == ["__internal", "session-start"] and "chi" in a, fd)
@@ -188,7 +213,7 @@ def test(chi, root):
         assert not Path(str(tracker) + ".lock").exists()
         enter(fd, "/quit", timeout=0.5)
     finally:
-        close_pty(pid, fd)
+        fd.close()
 
 
 if __name__ == "__main__":

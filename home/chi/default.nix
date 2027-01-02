@@ -14,8 +14,13 @@ let
 
   # Auto models are available via chi-auto-router; keep the physical default.
   settings = {
-    extensions = map (extension: "${extension}/${extension.entryPoint}") extensions;
+    extensions = map (extension: "${extension}/${extension.entryPoint}") extensions ++ [
+      "+builtin:ask"
+      "+builtin:processes"
+      "+builtin:subagents"
+    ];
     quietStartup = true;
+    background = true;
     defaultProvider = "openai-codex";
     defaultModel = "gpt-6.2-sol";
     defaultTools = [
@@ -58,23 +63,24 @@ in
     home = {
       packages = [ pkgs.chi ];
 
-      # ~/.chi is chi's agent directory (no agent/ level, unlike pi).
-      file = {
-        ".chi/settings.json".text = builtins.toJSON settings;
-        ".chi/mcp.json".text = builtins.toJSON { inherit mcpServers; };
-        ".chi/keybindings.json".text = builtins.toJSON keybindings;
-        ".chi/AGENTS.md".source = ./config/AGENT.md;
-        ".chi/prompts" = {
-          source = ./config/prompts;
-          recursive = true;
-        };
-        ".chi/themes" = {
-          source = ./config/themes;
-          recursive = true;
-        };
-      } // lib.optionalAttrs cfg.rex.enable {
-        # Shared skills directory, also installed by the pi, codex and opencode modules.
+      # Shared skills directory, also installed by the pi, codex and opencode modules.
+      file = lib.optionalAttrs cfg.rex.enable {
         ".agents/skills/rex/SKILL.md".source = rexAgents.skillFile cfg.rex.sessionNaming;
+      };
+    };
+
+    xdg.configFile = {
+      "chi/settings.json".text = builtins.toJSON settings;
+      "chi/mcp.json".text = builtins.toJSON { inherit mcpServers; };
+      "chi/keybindings.json".text = builtins.toJSON keybindings;
+      "chi/AGENTS.md".source = ./config/AGENT.md;
+      "chi/prompts" = {
+        source = ./config/prompts;
+        recursive = true;
+      };
+      "chi/themes" = {
+        source = ./config/themes;
+        recursive = true;
       };
     };
   };
