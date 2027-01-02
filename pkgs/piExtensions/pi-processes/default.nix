@@ -8,13 +8,13 @@
 
 buildPiExtension rec {
   pname = "pi-processes";
-  version = "2026-12-25";
+  version = "2027-01-01";
 
   src = fetchFromGitHub {
     owner = "aliou";
     repo = "pi-processes";
-    rev = "4d6448eb23c42021d1e85f1a35f3f5a76dbd5baf";
-    sha256 = "sha256-B6pbtkVV5P7Sg1YNS6Yr2N66n83vWBHMK+zfRCp1NF4=";
+    rev = "f6b41cad1cd8a9bc1838714991c0344689707928";
+    sha256 = "sha256-vOgPhB73fQOqxIzXFYFvGl2r3/IODxGHZGZxeXU2bsA=";
   };
 
   pnpmDeps = fetchPnpmDeps {
